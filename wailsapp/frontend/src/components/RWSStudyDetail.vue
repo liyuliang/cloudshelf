@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onBeforeUnmount } from 'vue'
+import { ref, computed, onBeforeUnmount, watch } from 'vue'
 import type { BrowserTab } from '../stores/browser'
 import { useBrowser } from '../stores/browser'
 import LANShareDialog from './dialogs/LANShareDialog.vue'
@@ -12,6 +12,29 @@ const lanShareDialog = ref(false)
 const notice = ref('')
 let noticeTimer: number | undefined
 
+// 大表格行数上限：防止上万行 DOM 节点导致浏览器卡顿
+const ROW_DISPLAY_LIMIT = 500
+const subjectsShowAll = ref(false)
+const sitesShowAll = ref(false)
+const csvShowAll = ref(false)
+
+const displayedSubjects = computed(() => {
+  if (subjectsShowAll.value || props.tab.rwsSubjects.length <= ROW_DISPLAY_LIMIT)
+    return props.tab.rwsSubjects
+  return props.tab.rwsSubjects.slice(0, ROW_DISPLAY_LIMIT)
+})
+const displayedSites = computed(() => {
+  if (sitesShowAll.value || props.tab.rwsSites.length <= ROW_DISPLAY_LIMIT)
+    return props.tab.rwsSites
+  return props.tab.rwsSites.slice(0, ROW_DISPLAY_LIMIT)
+})
+const displayedCSVRows = computed(() => {
+  const rows = props.tab.rwsDatasetData?.Rows
+  if (!rows) return []
+  if (csvShowAll.value || rows.length <= ROW_DISPLAY_LIMIT) return rows
+  return rows.slice(0, ROW_DISPLAY_LIMIT)
+})
+
 function notify(msg: string) {
   notice.value = msg
   if (noticeTimer) window.clearTimeout(noticeTimer)
@@ -20,6 +43,13 @@ function notify(msg: string) {
 
 onBeforeUnmount(() => {
   if (noticeTimer) window.clearTimeout(noticeTimer)
+})
+
+// 切换 Study 时重置行数限制
+watch(() => props.tab.rwsStudyOID, () => {
+  subjectsShowAll.value = false
+  sitesShowAll.value = false
+  csvShowAll.value = false
 })
 
 /** 从合并类型字符串（如 "raw+regular"）取第一个类型作为 CSV 请求提示 */
@@ -81,7 +111,7 @@ function typeBadgeClass(typ: string | undefined): string {
             <tr><th>Subject Key</th><th>Site</th><th>Status</th></tr>
           </thead>
           <tbody>
-            <tr v-for="s in tab.rwsSubjects" :key="s.SubjectKey" class="rws-row">
+            <tr v-for="s in displayedSubjects" :key="s.SubjectKey" class="rws-row">
               <td>{{ s.SubjectKey }}</td>
               <td>{{ s.SiteRef }}</td>
               <td>{{ s.Status }}</td>
@@ -89,6 +119,10 @@ function typeBadgeClass(typ: string | undefined): string {
           </tbody>
         </table>
         <p v-if="tab.rwsSubjects.length === 0" class="faint center-hint">暂无受试者数据</p>
+        <p v-else-if="!subjectsShowAll && tab.rwsSubjects.length > ROW_DISPLAY_LIMIT" class="faint center-hint">
+          仅显示前 {{ ROW_DISPLAY_LIMIT }} / {{ tab.rwsSubjects.length }} 行 ·
+          <button class="btn btn-sm" @click="subjectsShowAll = true">显示全部</button>
+        </p>
       </div>
 
       <!-- Sites -->
@@ -98,7 +132,7 @@ function typeBadgeClass(typ: string | undefined): string {
             <tr><th>OID</th><th>名称</th><th>中心编号</th></tr>
           </thead>
           <tbody>
-            <tr v-for="s in tab.rwsSites" :key="s.OID" class="rws-row">
+            <tr v-for="s in displayedSites" :key="s.OID" class="rws-row">
               <td>{{ s.OID }}</td>
               <td>{{ s.Name }}</td>
               <td>{{ s.StudySiteNumber }}</td>
@@ -106,6 +140,10 @@ function typeBadgeClass(typ: string | undefined): string {
           </tbody>
         </table>
         <p v-if="tab.rwsSites.length === 0" class="faint center-hint">暂无中心数据</p>
+        <p v-else-if="!sitesShowAll && tab.rwsSites.length > ROW_DISPLAY_LIMIT" class="faint center-hint">
+          仅显示前 {{ ROW_DISPLAY_LIMIT }} / {{ tab.rwsSites.length }} 行 ·
+          <button class="btn btn-sm" @click="sitesShowAll = true">显示全部</button>
+        </p>
       </div>
 
       <!-- Datasets -->
@@ -156,11 +194,15 @@ function typeBadgeClass(typ: string | undefined): string {
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="(row, ri) in tab.rwsDatasetData.Rows" :key="ri" class="rws-row">
+                <tr v-for="(row, ri) in displayedCSVRows" :key="ri" class="rws-row">
                   <td v-for="(cell, ci) in row" :key="ci">{{ cell }}</td>
                 </tr>
               </tbody>
             </table>
+            <p v-if="!csvShowAll && (tab.rwsDatasetData.Rows?.length || 0) > ROW_DISPLAY_LIMIT" class="faint center-hint">
+              仅显示前 {{ ROW_DISPLAY_LIMIT }} / {{ tab.rwsDatasetData.Rows?.length || 0 }} 行 ·
+              <button class="btn btn-sm" @click="csvShowAll = true">显示全部（可能较慢）</button>
+            </p>
           </div>
         </div>
       </div>

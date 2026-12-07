@@ -300,6 +300,27 @@ func (s *Server) handleS3(w http.ResponseWriter, r *http.Request, entry *ShareEn
 	s.serveFile(w, r, entry, fullPrefix, token, subPath)
 }
 
+// lanHTTPClient 缓存 LAN 分享用的 HTTP 客户端，避免每次请求创建新 Transport 泄漏连接池。
+// 代理配置变更时重建。
+var (
+	lanHTTPMu     sync.Mutex
+	lanHTTPClient *http.Client
+	lanHTTPConfig proxy.Config
+)
+
+func lanHTTPClientCached() *http.Client {
+	c := proxy.Current()
+	lanHTTPMu.Lock()
+	defer lanHTTPMu.Unlock()
+	if lanHTTPClient == nil || lanHTTPConfig != c {
+		tr := http.DefaultTransport.(*http.Transport).Clone()
+		tr.Proxy = proxy.ProxyFuncFor(c)
+		lanHTTPClient = &http.Client{Transport: tr}
+		lanHTTPConfig = c
+	}
+	return lanHTTPClient
+}
+
 func newS3Client(acc *model.Account) *s3.Client {
 	creds := credentials.NewStaticCredentialsProvider(acc.AccessKeyID, acc.SecretAccessKey, "")
 	region := acc.Region
@@ -310,15 +331,12 @@ func newS3Client(acc *model.Account) *s3.Client {
 	if acc.Endpoint != "" {
 		ep = &acc.Endpoint
 	}
-	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.Proxy = proxy.ProxyFuncFor(proxy.Current())
-	httpClient := &http.Client{Transport: tr}
 	return s3.New(s3.Options{
 		Region:       region,
 		Credentials:  creds,
 		UsePathStyle: acc.UsePathStyle,
 		BaseEndpoint: ep,
-		HTTPClient:   httpClient,
+		HTTPClient:   lanHTTPClientCached(),
 	})
 }
 

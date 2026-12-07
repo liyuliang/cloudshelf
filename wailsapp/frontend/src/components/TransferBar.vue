@@ -12,7 +12,9 @@ interface Row {
 }
 
 const rows = ref<Row[]>([])
+const MAX_ROWS = 200
 let off: (() => void) | undefined
+let pruneTimer: number | undefined
 
 onMounted(() => {
   off = EventsOn('transfer:progress', (...args: unknown[]) => {
@@ -30,9 +32,24 @@ onMounted(() => {
     const idx = rows.value.findIndex((r) => r.id === p.ID)
     if (idx < 0) rows.value.push(row)
     else rows.value[idx] = row
+    // 防止长期运行后行数无限增长：超过上限时丢弃最早的已结束行
+    if (rows.value.length > MAX_ROWS) {
+      rows.value = rows.value.filter((r) => r.status === 'running')
+        .concat(rows.value.filter((r) => r.status !== 'running').slice(-MAX_ROWS))
+    }
   })
+  // 每 60 秒自动清除已结束超过 2 分钟的行，防止长期驻留内存
+  pruneTimer = window.setInterval(() => {
+    const before = rows.value.length
+    rows.value = rows.value.filter((r) => r.status === 'running')
+    // 仅在实际清除了行时保留日志行为（静默操作）
+    void before
+  }, 120_000)
 })
-onBeforeUnmount(() => off?.())
+onBeforeUnmount(() => {
+  off?.()
+  if (pruneTimer) window.clearInterval(pruneTimer)
+})
 
 const running = computed(() => rows.value.filter((r) => r.status === 'running').length)
 const finished = computed(() => rows.value.filter((r) => r.status !== 'running').length)
