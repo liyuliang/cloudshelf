@@ -10,6 +10,12 @@ const form = reactive<Account>({ ...(props.account ?? emptyAccount()) })
 const saving = ref(false)
 const error = ref('')
 
+/* ── 密钥字段可见性切换 ── */
+const visible = reactive<Record<string, boolean>>({})
+function toggleVisible(field: string) {
+  visible[field] = !visible[field]
+}
+
 async function save() {
   error.value = ''
   if (!form.Name.trim()) {
@@ -55,7 +61,10 @@ async function save() {
       </div>
       <div class="form-row">
         <label>Client Secret</label>
-        <input v-model="form.ClientSecret" class="input" type="password" placeholder="客户端密钥" />
+        <div class="input-secret">
+          <input v-model="form.ClientSecret" class="input" :type="visible.clientSecret ? 'text' : 'password'" placeholder="客户端密钥" />
+          <button type="button" class="btn-eye" :title="visible.clientSecret ? '隐藏' : '显示'" @click="toggleVisible('clientSecret')">{{ visible.clientSecret ? '🙈' : '👁' }}</button>
+        </div>
       </div>
       <div class="form-row">
         <label>Site URL</label>
@@ -74,7 +83,10 @@ async function save() {
       </div>
       <div class="form-row">
         <label>Password</label>
-        <input v-model="form.SecretAccessKey" class="input" type="password" placeholder="RWS 密码" />
+        <div class="input-secret">
+          <input v-model="form.SecretAccessKey" class="input" :type="visible.rwsPassword ? 'text' : 'password'" placeholder="RWS 密码" />
+          <button type="button" class="btn-eye" :title="visible.rwsPassword ? '隐藏' : '显示'" @click="toggleVisible('rwsPassword')">{{ visible.rwsPassword ? '🙈' : '👁' }}</button>
+        </div>
       </div>
       <div class="form-row">
         <label>Host（可选）</label>
@@ -101,7 +113,10 @@ async function save() {
       </div>
       <div class="form-row">
         <label>Secret Access Key</label>
-        <input v-model="form.SecretAccessKey" class="input" type="password" />
+        <div class="input-secret">
+          <input v-model="form.SecretAccessKey" class="input" :type="visible.secretKey ? 'text' : 'password'" />
+          <button type="button" class="btn-eye" :title="visible.secretKey ? '隐藏' : '显示'" @click="toggleVisible('secretKey')">{{ visible.secretKey ? '🙈' : '👁' }}</button>
+        </div>
       </div>
       <div class="form-row">
         <label>Bucket（可选）</label>

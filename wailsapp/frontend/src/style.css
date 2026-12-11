@@ -192,6 +192,19 @@ input, textarea { user-select: text; }
 .form-row { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
 .form-row > label { font-size: 12px; color: var(--text-dim); font-weight: 550; }
 
+/* 密钥输入行：输入框 + 显示/隐藏按钮 */
+.input-secret { display: flex; align-items: center; gap: 4px; }
+.input-secret .input { flex: 1; }
+.btn-eye {
+  flex-shrink: 0;
+  background: none; border: 1px solid var(--border); border-radius: 6px;
+  width: 32px; height: 32px;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; font-size: 14px; color: var(--text-dim);
+  transition: background .12s;
+}
+.btn-eye:hover { background: var(--bg-hover); }
+
 .dialog-backdrop {
   position: fixed; inset: 0;
   background: rgba(0, 0, 0, .55);
