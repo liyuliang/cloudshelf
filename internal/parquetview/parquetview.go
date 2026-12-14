@@ -56,6 +56,19 @@ func Read(path string, offset, limit int64) (tbl *Table, err error) {
 	if err != nil {
 		return nil, err
 	}
+	// 先校验文件尾标识，把 parquet-go 的晦涩报错换成可操作的提示：
+	// 截断/仍在写入的文件只有文件头 PAR1，缺少文件尾 PAR1（其后方是 schema/元数据）。
+	if info.Size() < 8 {
+		return nil, fmt.Errorf("不是有效的 Parquet 文件：文件太小（%d 字节）", info.Size())
+	}
+	var tail [8]byte
+	if _, err := f.ReadAt(tail[:], info.Size()-8); err != nil {
+		return nil, err
+	}
+	if magic := string(tail[4:8]); magic != "PAR1" && magic != "PARE" {
+		return nil, fmt.Errorf("不是完整的 Parquet 文件：文件尾缺少 PAR1 标识，" +
+			"文件可能仍在写入、已被截断或并非 Parquet 格式")
+	}
 	file, err := pq.OpenFile(f, info.Size())
 	if err != nil {
 		return nil, err

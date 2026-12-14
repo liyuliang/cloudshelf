@@ -2,7 +2,9 @@ package parquetview
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	pq "github.com/parquet-go/parquet-go"
@@ -64,6 +66,24 @@ func TestReadPaging(t *testing.T) {
 	}
 	if len(empty.Rows) != 0 {
 		t.Fatalf("past-end rows = %d, want 0", len(empty.Rows))
+	}
+}
+
+// TestReadTruncated 断言缺少文件尾 PAR1 的截断文件返回可操作的提示，而非底层库的晦涩报错。
+func TestReadTruncated(t *testing.T) {
+	full, err := os.ReadFile(writeSample(t, 10))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 只保留文件头 MAGIC + 部分数据，去掉包含 schema 的文件尾。
+	path := filepath.Join(t.TempDir(), "truncated.parquet")
+	if err := os.WriteFile(path, full[:len(full)/2], 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Read(path, 0, 100); err == nil {
+		t.Fatal("截断文件竟然读取成功")
+	} else if !strings.Contains(err.Error(), "文件尾缺少 PAR1") {
+		t.Fatalf("错误信息不清晰: %v", err)
 	}
 }
 
