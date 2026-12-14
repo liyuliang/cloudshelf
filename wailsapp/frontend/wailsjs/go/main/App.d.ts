@@ -70,6 +70,8 @@ export function Lock():Promise<void>;
 
 export function NeedSharePassword(arg1:string):Promise<boolean>;
 
+export function OpenLocalParquet(arg1:string):Promise<main.AccountDTO>;
+
 export function OpenReleasePage(arg1:string):Promise<void>;
 
 export function OpenShareFile(arg1:string,arg2:string):Promise<main.ShareSessionDTO>;
@@ -100,7 +102,11 @@ export function RWSProbeDatasetTypes(arg1:main.AccountDTO,arg2:string,arg3:Array
 
 export function ReadFileB64(arg1:string):Promise<string>;
 
+export function ReadParquet(arg1:main.AccountDTO,arg2:number,arg3:number):Promise<main.ParquetDataDTO>;
+
 export function RemoveLANShare(arg1:string):Promise<void>;
+
+export function RemoveLocalParquet(arg1:number):Promise<void>;
 
 export function ResolvePathDir(arg1:main.AccountDTO,arg2:string,arg3:Array<string>):Promise<string>;
 

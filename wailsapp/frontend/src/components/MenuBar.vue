@@ -19,6 +19,7 @@ const groups: Group[] = [
       { key: 'test-account', label: '测试连接' },
       { key: 'export', label: '导出账号' },
       { key: 'import', label: '导入账号' },
+      { key: 'open-local-parquet', label: '打开本地 Parquet…' },
     ],
   },
   {

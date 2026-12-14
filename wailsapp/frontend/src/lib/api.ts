@@ -21,6 +21,7 @@ export type RWSSubject = main.RWSSubjectDTO
 export type RWSSite = main.RWSSiteDTO
 export type RWSDataset = main.RWSDatasetDTO
 export type RWSDatasetData = main.RWSDatasetDataDTO
+export type ParquetData = main.ParquetDataDTO
 
 // 进度事件载荷：只通过 EventsEmit 推送，不出现在任何绑定方法签名里，
 // 所以 Wails 不会为它生成 TS 类，需要手工定义（字段与 Go 的 TransferProgressDTO 一致）。
@@ -65,6 +66,7 @@ export function emptyAccount(): Account {
     ClientID: '',
     ClientSecret: '',
     SiteURL: '',
+    LocalPath: '',
   }
 }
 
@@ -97,6 +99,12 @@ export const api = {
   updateAccount: (a: Account) => App.UpdateAccount(a),
   deleteAccount: (id: number) => App.DeleteAccount(id),
   testAccount: (a: Account) => App.TestAccount(a),
+
+  // 本地 Parquet 预览（内存账号，不写入账号库）
+  openLocalParquet: (path: string) => App.OpenLocalParquet(path),
+  removeLocalParquet: (id: number) => App.RemoveLocalParquet(id),
+  readParquet: (a: Account, offset: number, limit: number) =>
+    App.ReadParquet(a, offset, limit),
 
   // S3 浏览（P2）
   listBuckets: (a: Account) => App.ListBuckets(a),

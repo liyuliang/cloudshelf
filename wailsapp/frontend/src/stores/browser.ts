@@ -9,7 +9,7 @@ import {
   type RWSDataset, type RWSDatasetData,
 } from '../lib/api'
 
-export type ViewKind = 'buckets' | 'objects' | 'drives' | 'sp-objects' | 'rws-studies' | 'rws-detail'
+export type ViewKind = 'buckets' | 'objects' | 'drives' | 'sp-objects' | 'rws-studies' | 'rws-detail' | 'parquet'
 
 export interface BrowserTab {
   id: string
@@ -48,6 +48,12 @@ export interface BrowserTab {
   rwsDatasetData: RWSDatasetData | null
   rwsActiveDataset: string
   rwsDataType: string // 'regular' | 'raw'
+  // 本地 Parquet 预览
+  parquetHeaders: string[]
+  parquetRows: string[][]
+  parquetTotal: number
+  parquetOffset: number
+  parquetLimit: number
 }
 
 
@@ -103,12 +109,13 @@ export const useBrowser = defineStore('browser', () => {
   function makeTab(acc: Account): BrowserTab {
     const isSP = acc.Provider === 'sharepoint'
     const isRWS = acc.Provider === 'rws'
+    const isLocal = acc.Provider === 'local'
     return reactive({
       id: `tab-${acc.ID}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       key: `acc:${acc.ID}`,
       title: acc.Name,
       account: acc,
-      view: isRWS ? 'rws-studies' : isSP ? 'drives' : 'buckets',
+      view: isLocal ? 'parquet' : isRWS ? 'rws-studies' : isSP ? 'drives' : 'buckets',
       bucket: '',
       prefix: '',
       buckets: [],
@@ -136,6 +143,12 @@ export const useBrowser = defineStore('browser', () => {
       rwsDatasetData: null,
       rwsActiveDataset: '',
       rwsDataType: 'regular',
+      // 本地 Parquet
+      parquetHeaders: [],
+      parquetRows: [],
+      parquetTotal: 0,
+      parquetOffset: 0,
+      parquetLimit: 100,
     })
   }
 
@@ -162,7 +175,9 @@ export const useBrowser = defineStore('browser', () => {
   }
 
   function loadAccountRoot(tab: BrowserTab) {
-    if (tab.account.Provider === 'sharepoint') {
+    if (tab.account.Provider === 'local') {
+      void loadParquet(tab, 0)
+    } else if (tab.account.Provider === 'sharepoint') {
       void loadDrives(tab)
     } else if (tab.account.Provider === 'rws') {
       void loadRWSStudies(tab)
@@ -298,6 +313,17 @@ export const useBrowser = defineStore('browser', () => {
     activePaneId.value = 'pane-0'
   }
 
+  // closeAccount 关闭某账号的所有标签页（移除本地 parquet 账号时使用）。
+  function closeAccount(accountId: number) {
+    for (const pane of panes.value) {
+      pane.tabs = pane.tabs.filter((t) => t.account.ID !== accountId)
+      if (pane.activeId && !pane.tabs.some((t) => t.id === pane.activeId)) {
+        pane.activeId = pane.tabs.length ? pane.tabs[pane.tabs.length - 1].id : null
+      }
+    }
+    cleanupPanes()
+  }
+
   function move(tabId: string, delta: number) {
     const loc = locate(tabId)
     if (!loc) return
@@ -416,6 +442,7 @@ export const useBrowser = defineStore('browser', () => {
     if (tab.view === 'sp-objects') return loadSPItems(tab)
     if (tab.view === 'rws-studies') return loadRWSStudies(tab)
     if (tab.view === 'rws-detail') return loadRWSStudyDetail(tab, tab.rwsStudyOID)
+    if (tab.view === 'parquet') return loadParquet(tab, tab.parquetOffset)
     if (tab.searchActive && tab.searchKeyword) return doSearch(tab, tab.searchKeyword)
     return navigate(tab, tab.prefix)
   }
@@ -597,6 +624,25 @@ export const useBrowser = defineStore('browser', () => {
     }
   }
 
+  // ---- 本地 Parquet 预览 ----
+
+  async function loadParquet(tab: BrowserTab, offset: number) {
+    tab.view = 'parquet'
+    tab.parquetOffset = Math.max(0, offset)
+    tab.loading = true
+    tab.error = ''
+    try {
+      const res = await api.readParquet(tab.account, tab.parquetOffset, tab.parquetLimit)
+      tab.parquetHeaders = res.Headers || []
+      tab.parquetRows = res.Rows || []
+      tab.parquetTotal = res.Total || 0
+    } catch (e) {
+      tab.error = errText(e)
+    } finally {
+      tab.loading = false
+    }
+  }
+
   return {
     panes,
     activePaneId,
@@ -614,6 +660,7 @@ export const useBrowser = defineStore('browser', () => {
     closeOthers,
     closeToRight,
     closeAll,
+    closeAccount,
     move,
     splitRight,
     moveToLeft,
@@ -636,5 +683,7 @@ export const useBrowser = defineStore('browser', () => {
     loadRWSStudyDetail,
     loadRWSDatasetCSV,
     rwsGoBack,
+    // 本地 Parquet
+    loadParquet,
   }
 })

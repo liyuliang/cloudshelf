@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"os"
 
 	"cloudshelf/internal/awss3"
 	"cloudshelf/internal/model"
@@ -26,6 +27,7 @@ type AccountDTO struct {
 	ClientID        string
 	ClientSecret    string
 	SiteURL         string
+	LocalPath       string
 }
 
 func accountToDTO(a model.Account) AccountDTO {
@@ -43,6 +45,7 @@ func accountToDTO(a model.Account) AccountDTO {
 		ClientID:        a.ClientID,
 		ClientSecret:    a.ClientSecret,
 		SiteURL:         a.SiteURL,
+		LocalPath:       a.LocalPath,
 	}
 }
 
@@ -61,6 +64,7 @@ func (d AccountDTO) toModel() model.Account {
 		ClientID:        d.ClientID,
 		ClientSecret:    d.ClientSecret,
 		SiteURL:         d.SiteURL,
+		LocalPath:       d.LocalPath,
 	}
 }
 
@@ -111,6 +115,12 @@ func (a *App) DeleteAccount(id int64) error {
 // TestAccount 按 Provider 分流测试连接（旧版 doTest 的逻辑）。
 func (a *App) TestAccount(acc AccountDTO) error {
 	m := acc.toModel()
+	if m.IsLocal() {
+		if _, err := os.Stat(m.LocalPath); err != nil {
+			return err
+		}
+		return nil
+	}
 	if m.IsSharePoint() {
 		return sharepoint.TestConnection(spConfig(&m))
 	}

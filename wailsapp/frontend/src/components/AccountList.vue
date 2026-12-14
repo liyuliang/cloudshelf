@@ -22,9 +22,12 @@ interface ProviderGroup {
 }
 
 const groups = computed<ProviderGroup[]>(() => {
-  const s3List = session.accounts.filter(a => a.Provider !== 'sharepoint' && a.Provider !== 'rws')
+  const s3List = session.accounts.filter(
+    a => a.Provider !== 'sharepoint' && a.Provider !== 'rws' && a.Provider !== 'local',
+  )
   const spList = session.accounts.filter(a => a.Provider === 'sharepoint')
   const rwsList = session.accounts.filter(a => a.Provider === 'rws')
+  const localList = session.accounts.filter(a => a.Provider === 'local')
   const result: ProviderGroup[] = []
   if (s3List.length > 0) {
     result.push({ key: 's3', label: 'S3', accounts: s3List })
@@ -35,11 +38,16 @@ const groups = computed<ProviderGroup[]>(() => {
   if (rwsList.length > 0) {
     result.push({ key: 'rws', label: 'Rave (RWS)', accounts: rwsList })
   }
+  if (localList.length > 0) {
+    result.push({ key: 'local', label: '本地 Parquet', accounts: localList })
+  }
   return result
 })
 
 function isCollapsed(key: string): boolean {
-  // 默认折叠：未设置时返回 true，用户手动展开后记住状态
+  // 默认折叠：未设置时返回 true，用户手动展开后记住状态。
+  // 本地 Parquet 分组反向：默认展开，便于拖入后立即看到。
+  if (key === 'local') return collapsed.value[key] === true
   return collapsed.value[key] !== false
 }
 
@@ -80,7 +88,10 @@ function fire(name: string, acc: Account | null) {
         <div v-for="g in groups" :key="g.key" class="account-group">
           <div class="group-header" @click="toggleGroup(g.key)">
             <span class="group-arrow" :class="{ open: !isCollapsed(g.key) }">▶</span>
-            <span class="group-dot" :class="{ sp: g.key === 'sharepoint', rws: g.key === 'rws' }"></span>
+            <span
+              class="group-dot"
+              :class="{ sp: g.key === 'sharepoint', rws: g.key === 'rws', local: g.key === 'local' }"
+            ></span>
             <span class="group-label">{{ g.label }}</span>
             <span class="badge">{{ g.accounts.length }}</span>
           </div>
@@ -94,7 +105,14 @@ function fire(name: string, acc: Account | null) {
               @dblclick="fire('open-account', acc)"
               @contextmenu="contextMenu($event, acc)"
             >
-              <span class="account-dot" :class="{ sp: acc.Provider === 'sharepoint', rws: acc.Provider === 'rws' }"></span>
+              <span
+                class="account-dot"
+                :class="{
+                  sp: acc.Provider === 'sharepoint',
+                  rws: acc.Provider === 'rws',
+                  local: acc.Provider === 'local',
+                }"
+              ></span>
               <span class="account-name">{{ acc.Name }}</span>
             </div>
           </div>
@@ -111,9 +129,15 @@ function fire(name: string, acc: Account | null) {
       :style="{ left: ctx.x + 'px', top: ctx.y + 'px' }"
       @click.stop
     >
-      <button class="menu-item" @click="fire('edit-account', ctx.acc)">编辑账号</button>
-      <button class="menu-item" @click="fire('delete-account', ctx.acc)">删除账号</button>
-      <button class="menu-item" @click="fire('test-account', ctx.acc)">测试连接</button>
+      <template v-if="ctx.acc.Provider === 'local'">
+        <button class="menu-item" @click="fire('open-account', ctx.acc)">打开预览</button>
+        <button class="menu-item" @click="fire('remove-local', ctx.acc)">移除本地文件</button>
+      </template>
+      <template v-else>
+        <button class="menu-item" @click="fire('edit-account', ctx.acc)">编辑账号</button>
+        <button class="menu-item" @click="fire('delete-account', ctx.acc)">删除账号</button>
+        <button class="menu-item" @click="fire('test-account', ctx.acc)">测试连接</button>
+      </template>
     </div>
   </aside>
 </template>

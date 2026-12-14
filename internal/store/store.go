@@ -146,6 +146,7 @@ func openDB() (*sql.DB, error) {
 		`ALTER TABLE accounts ADD COLUMN client_secret TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE accounts ADD COLUMN site_url TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE accounts ADD COLUMN bucket TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE accounts ADD COLUMN local_path TEXT NOT NULL DEFAULT ''`,
 	} {
 		db.Exec(stmt)
 	}
@@ -246,9 +247,9 @@ func (s *Store) AddAccount(a *model.Account) error {
 		}
 	}
 	res, err := s.db.Exec(
-		`INSERT INTO accounts (name, provider, endpoint, region, access_key_id, secret_access_key, use_path_style, tenant_id, client_id, client_secret, site_url, bucket) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+		`INSERT INTO accounts (name, provider, endpoint, region, access_key_id, secret_access_key, use_path_style, tenant_id, client_id, client_secret, site_url, bucket, local_path) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		a.Name, provider, a.Endpoint, a.Region, a.AccessKeyID, enc, boolToInt(a.UsePathStyle),
-		a.TenantID, a.ClientID, encCS, a.SiteURL, a.Bucket,
+		a.TenantID, a.ClientID, encCS, a.SiteURL, a.Bucket, a.LocalPath,
 	)
 	if err != nil {
 		return err
@@ -259,7 +260,7 @@ func (s *Store) AddAccount(a *model.Account) error {
 }
 
 func (s *Store) ListAccounts() ([]model.Account, error) {
-	rows, err := s.db.Query(`SELECT id, name, provider, endpoint, region, access_key_id, secret_access_key, use_path_style, tenant_id, client_id, client_secret, site_url, bucket FROM accounts ORDER BY id`)
+	rows, err := s.db.Query(`SELECT id, name, provider, endpoint, region, access_key_id, secret_access_key, use_path_style, tenant_id, client_id, client_secret, site_url, bucket, local_path FROM accounts ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -268,7 +269,7 @@ func (s *Store) ListAccounts() ([]model.Account, error) {
 	for rows.Next() {
 		var a model.Account
 		var pathStyle int
-		if err := rows.Scan(&a.ID, &a.Name, &a.Provider, &a.Endpoint, &a.Region, &a.AccessKeyID, &a.SecretAccessKey, &pathStyle, &a.TenantID, &a.ClientID, &a.ClientSecret, &a.SiteURL, &a.Bucket); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.Provider, &a.Endpoint, &a.Region, &a.AccessKeyID, &a.SecretAccessKey, &pathStyle, &a.TenantID, &a.ClientID, &a.ClientSecret, &a.SiteURL, &a.Bucket, &a.LocalPath); err != nil {
 			return nil, err
 		}
 		a.UsePathStyle = pathStyle != 0
@@ -297,6 +298,36 @@ func (s *Store) DeleteAccount(id int64) error {
 	return err
 }
 
+// FindLocalAccountByPath 查找已用该文件路径注册的 local 账号（同样路径不重复入库）。
+func (s *Store) FindLocalAccountByPath(path string) (model.Account, bool, error) {
+	var a model.Account
+	err := s.db.QueryRow(
+		`SELECT id, name, provider, local_path FROM accounts WHERE provider='local' AND local_path=?`,
+		path,
+	).Scan(&a.ID, &a.Name, &a.Provider, &a.LocalPath)
+	if err == sql.ErrNoRows {
+		return model.Account{}, false, nil
+	}
+	if err != nil {
+		return model.Account{}, false, err
+	}
+	return a, true, nil
+}
+
+// GetLocalPathByID 返回 local 账号对应的文件路径；账号不存在或非 local 时 ok=false。
+func (s *Store) GetLocalPathByID(id int64) (path string, ok bool, err error) {
+	err = s.db.QueryRow(
+		`SELECT local_path FROM accounts WHERE id=? AND provider='local'`, id,
+	).Scan(&path)
+	if err == sql.ErrNoRows {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return path, true, nil
+}
+
 func (s *Store) UpdateAccount(a *model.Account) error {
 	provider := a.Provider
 	if provider == "" {
@@ -314,9 +345,9 @@ func (s *Store) UpdateAccount(a *model.Account) error {
 		}
 	}
 	_, err = s.db.Exec(
-		`UPDATE accounts SET name=?, provider=?, endpoint=?, region=?, access_key_id=?, secret_access_key=?, use_path_style=?, tenant_id=?, client_id=?, client_secret=?, site_url=?, bucket=? WHERE id=?`,
+		`UPDATE accounts SET name=?, provider=?, endpoint=?, region=?, access_key_id=?, secret_access_key=?, use_path_style=?, tenant_id=?, client_id=?, client_secret=?, site_url=?, bucket=?, local_path=? WHERE id=?`,
 		a.Name, provider, a.Endpoint, a.Region, a.AccessKeyID, enc, boolToInt(a.UsePathStyle),
-		a.TenantID, a.ClientID, encCS, a.SiteURL, a.Bucket, a.ID,
+		a.TenantID, a.ClientID, encCS, a.SiteURL, a.Bucket, a.LocalPath, a.ID,
 	)
 	return err
 }
@@ -459,6 +490,10 @@ func (s *Store) ExportAccounts(password string) ([]byte, error) {
 	}
 	dtos := make([]exportAccount, 0, len(accounts))
 	for _, a := range accounts {
+		// 本地 parquet 账号路径与具体机器相关，不随账号导出到其它环境。
+		if a.Provider == "local" {
+			continue
+		}
 		dtos = append(dtos, exportAccount{
 			Name:            a.Name,
 			Provider:        a.Provider,

@@ -14,6 +14,7 @@ export namespace main {
 	    ClientID: string;
 	    ClientSecret: string;
 	    SiteURL: string;
+	    LocalPath: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new AccountDTO(source);
@@ -34,6 +35,7 @@ export namespace main {
 	        this.ClientID = source["ClientID"];
 	        this.ClientSecret = source["ClientSecret"];
 	        this.SiteURL = source["SiteURL"];
+	        this.LocalPath = source["LocalPath"];
 	    }
 	}
 	export class BucketDTO {
@@ -153,6 +155,22 @@ export namespace main {
 		    }
 		    return a;
 		}
+	}
+	export class ParquetDataDTO {
+	    Headers: string[];
+	    Rows: string[][];
+	    Total: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ParquetDataDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Headers = source["Headers"];
+	        this.Rows = source["Rows"];
+	        this.Total = source["Total"];
+	    }
 	}
 	export class ProxyDTO {
 	    Mode: string;

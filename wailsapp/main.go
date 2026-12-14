@@ -24,7 +24,9 @@ func main() {
 		Height:           800,
 		AssetServer:      &assetserver.Options{Assets: assets},
 		BackgroundColour: &options.RGBA{R: 15, G: 17, B: 23, A: 1},
-		OnStartup:        app.startup,
+		// 开启文件拖放：拖入 .parquet 即注册为本地预览账号。
+		DragAndDrop: &options.DragAndDrop{EnableFileDrop: true},
+		OnStartup:   app.startup,
 		// 关闭按钮 → 隐藏到系统托盘并重置应用状态；托盘菜单「退出」已置位 quitting 直接放行。
 		OnBeforeClose: func(ctx context.Context) bool {
 			if app.isQuitting() {

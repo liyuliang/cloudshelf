@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/base64"
+	"errors"
 	"time"
 
 	"cloudshelf/internal/share"
@@ -76,6 +77,9 @@ func (a *App) NeedSharePassword(dataB64 string) (bool, error) {
 
 // CreateS3Share 生成 S3 bucket 的只读分享配置并返回 base64 编码内容。
 func (a *App) CreateS3Share(acc AccountDTO, bucket, name string, hours int, password string) (string, error) {
+	if toAccount(acc).IsLocal() {
+		return "", errors.New("本地文件不支持分享")
+	}
 	ttl := time.Duration(0)
 	if hours > 0 {
 		ttl = time.Duration(hours) * time.Hour
@@ -89,6 +93,9 @@ func (a *App) CreateS3Share(acc AccountDTO, bucket, name string, hours int, pass
 
 // CreateSharePointShare 生成 SharePoint 文档库的只读分享配置。
 func (a *App) CreateSharePointShare(acc AccountDTO, driveID, driveName, itemPath, name string, hours int, password string) (string, error) {
+	if toAccount(acc).IsLocal() {
+		return "", errors.New("本地文件不支持分享")
+	}
 	ttl := time.Duration(0)
 	if hours > 0 {
 		ttl = time.Duration(hours) * time.Hour

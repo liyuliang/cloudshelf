@@ -15,7 +15,7 @@ import Modal from './components/Modal.vue'
 import { useSession } from './stores/session'
 import { useBrowser } from './stores/browser'
 import { api, errText, type Account, type ReleaseInfo, type ShareSession } from './lib/api'
-import { EventsOn } from '../wailsjs/runtime/runtime'
+import { EventsOn, OnFileDrop, OnFileDropOff } from '../wailsjs/runtime/runtime'
 
 type Dialog = 'account-edit' | 'proxy' | 'change-pw' | 'change-db' | 'export' | 'import' | null
 type Kind = 'change-pw' | 'change-db' | 'export' | 'import'
@@ -35,7 +35,12 @@ const simpleKind = computed<Kind | null>(() => {
     : null
 })
 
-const confirmState = ref<{ message: string; yes: () => void } | null>(null)
+const confirmState = ref<{
+  message: string
+  yes: () => void
+  title?: string
+  yesLabel?: string
+} | null>(null)
 const lanPanelOpen = ref(false)
 const updateOpen = ref(false)
 const updateChecking = ref(false)
@@ -111,6 +116,9 @@ function resetAppState() {
 
 onMounted(() => {
   void session.init()
+  OnFileDrop((_x, _y, paths) => {
+    void openLocalParquetPaths(paths)
+  }, false)
   offUpdateAvailable = EventsOn('update:available', (info: ReleaseInfo) => {
     updateInfo.value = info
     updateChecking.value = false
@@ -125,6 +133,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  OnFileDropOff()
   offUpdateAvailable?.()
   offAppReset?.()
   clearIdleTimer()
@@ -182,6 +191,12 @@ async function handleMenu(name: string) {
     case 'load-share':
       void loadShareFromMenu()
       break
+    case 'open-local-parquet':
+      void openLocalParquetFromMenu()
+      break
+    case 'remove-local':
+      askRemoveLocal()
+      break
     case 'lan-shares':
       lanPanelOpen.value = !lanPanelOpen.value
       break
@@ -225,6 +240,71 @@ async function loadShareFromMenu() {
     }
   } catch (e) {
     notify(errText(e))
+  }
+}
+
+// ---- 本地 Parquet 预览 ----
+
+async function openLocalParquetPaths(paths: string[]) {
+  if (!session.unlocked) {
+    notify('请先解锁账号库再打开本地文件')
+    return
+  }
+  const parquet = paths.filter((p) => /\.parquet$/i.test(p))
+  if (parquet.length === 0) {
+    if (paths.length) notify('仅支持拖入 .parquet 文件')
+    return
+  }
+  let last: Account | null = null
+  for (const p of parquet) {
+    try {
+      last = await api.openLocalParquet(p)
+    } catch (e) {
+      notify('打开失败：' + errText(e))
+    }
+  }
+  if (!last) return
+  const opened: Account = last
+  try {
+    await session.reloadAccounts()
+  } catch (e) {
+    notify(errText(e))
+  }
+  const acc = session.accounts.find((a) => a.ID === opened.ID) ?? opened
+  selected.value = acc
+  browser.openAccount(acc)
+  notify(parquet.length > 1 ? `已打开 ${parquet.length} 个本地 parquet` : `已打开 ${acc.Name}`)
+}
+
+async function openLocalParquetFromMenu() {
+  try {
+    const path = await api.pickFile('选择本地 Parquet 文件')
+    if (!path) return
+    await openLocalParquetPaths([path])
+  } catch (e) {
+    notify(errText(e))
+  }
+}
+
+function askRemoveLocal() {
+  const acc = selected.value
+  if (!acc || acc.Provider !== 'local') return
+  confirmState.value = {
+    title: '移除本地文件',
+    yesLabel: '移除',
+    message: `移除本地文件「${acc.Name}」？仅从列表移除，不会删除磁盘上的文件。`,
+    yes: async () => {
+      confirmState.value = null
+      try {
+        await api.removeLocalParquet(acc.ID)
+        browser.closeAccount(acc.ID)
+        await session.reloadAccounts()
+        selected.value = null
+        notify('已移除')
+      } catch (e) {
+        notify(errText(e))
+      }
+    },
   }
 }
 
@@ -342,11 +422,18 @@ async function onRelock() {
       @notify="notify"
     />
 
-    <Modal v-if="confirmState" title="确认删除" width="360px" @close="confirmState = null">
+    <Modal
+      v-if="confirmState"
+      :title="confirmState.title ?? '确认删除'"
+      width="360px"
+      @close="confirmState = null"
+    >
       <p>{{ confirmState.message }}</p>
       <div class="dialog-actions">
         <button class="btn" @click="confirmState = null">取消</button>
-        <button class="btn btn-danger" @click="confirmState?.yes()">删除</button>
+        <button class="btn btn-danger" @click="confirmState?.yes()">
+          {{ confirmState.yesLabel ?? '删除' }}
+        </button>
       </div>
     </Modal>
 
