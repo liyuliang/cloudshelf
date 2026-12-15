@@ -150,6 +150,10 @@ export function OpenShareFile(arg1, arg2) {
   return window['go']['main']['App']['OpenShareFile'](arg1, arg2);
 }
 
+export function ParquetDistinctValues(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['ParquetDistinctValues'](arg1, arg2, arg3, arg4);
+}
+
 export function PickDirectory(arg1) {
   return window['go']['main']['App']['PickDirectory'](arg1);
 }
@@ -172,6 +176,10 @@ export function PresignURL(arg1, arg2, arg3, arg4) {
 
 export function ProxyModes() {
   return window['go']['main']['App']['ProxyModes']();
+}
+
+export function QueryParquet(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['QueryParquet'](arg1, arg2, arg3, arg4);
 }
 
 export function RWSGetDatasetCSV(arg1, arg2, arg3, arg4) {

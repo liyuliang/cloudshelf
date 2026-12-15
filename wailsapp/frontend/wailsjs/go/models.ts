@@ -160,6 +160,7 @@ export namespace main {
 	    Headers: string[];
 	    Rows: string[][];
 	    Total: number;
+	    FileTotal: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new ParquetDataDTO(source);
@@ -170,6 +171,7 @@ export namespace main {
 	        this.Headers = source["Headers"];
 	        this.Rows = source["Rows"];
 	        this.Total = source["Total"];
+	        this.FileTotal = source["FileTotal"];
 	    }
 	}
 	export class ProxyDTO {
@@ -509,6 +511,45 @@ export namespace main {
 	        this.Success = source["Success"];
 	        this.Failed = source["Failed"];
 	        this.Errors = source["Errors"];
+	    }
+	}
+
+}
+
+export namespace parquetview {
+	
+	export class ColumnFilter {
+	    column: string;
+	    values: string[];
+	    useValues: boolean;
+	    text: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ColumnFilter(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.column = source["column"];
+	        this.values = source["values"];
+	        this.useValues = source["useValues"];
+	        this.text = source["text"];
+	    }
+	}
+	export class DistinctResult {
+	    values: string[];
+	    truncated: boolean;
+	    totalRows: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new DistinctResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.values = source["values"];
+	        this.truncated = source["truncated"];
+	        this.totalRows = source["totalRows"];
 	    }
 	}
 

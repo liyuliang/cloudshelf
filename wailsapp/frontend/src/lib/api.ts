@@ -1,7 +1,7 @@
 // Go 绑定的薄封装：集中一处，方便后续阶段扩展与替换。
 // 全部方法由 wails generate module 自动生成，请勿手改 wailsjs/ 目录。
 import * as App from '../../wailsjs/go/main/App'
-import type { main } from '../../wailsjs/go/models'
+import type { main, parquetview } from '../../wailsjs/go/models'
 
 export type Account = main.AccountDTO
 export type ProxyConfig = main.ProxyDTO
@@ -22,6 +22,8 @@ export type RWSSite = main.RWSSiteDTO
 export type RWSDataset = main.RWSDatasetDTO
 export type RWSDatasetData = main.RWSDatasetDataDTO
 export type ParquetData = main.ParquetDataDTO
+export type ParquetColumnFilter = parquetview.ColumnFilter
+export type ParquetDistinctResult = parquetview.DistinctResult
 
 // 进度事件载荷：只通过 EventsEmit 推送，不出现在任何绑定方法签名里，
 // 所以 Wails 不会为它生成 TS 类，需要手工定义（字段与 Go 的 TransferProgressDTO 一致）。
@@ -105,6 +107,14 @@ export const api = {
   removeLocalParquet: (id: number) => App.RemoveLocalParquet(id),
   readParquet: (a: Account, offset: number, limit: number) =>
     App.ReadParquet(a, offset, limit),
+  queryParquet: (a: Account, offset: number, limit: number, filters: ParquetColumnFilter[]) =>
+    App.QueryParquet(a, offset, limit, filters),
+  parquetDistinctValues: (
+    a: Account,
+    column: string,
+    filters: ParquetColumnFilter[],
+    search: string,
+  ) => App.ParquetDistinctValues(a, column, filters, search),
 
   // S3 浏览（P2）
   listBuckets: (a: Account) => App.ListBuckets(a),

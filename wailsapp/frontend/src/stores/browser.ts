@@ -6,7 +6,7 @@ import {
   type Account, type Bucket, type S3Object,
   type Drive, type SPItem, type ShareSession,
   type RWSStudy, type RWSSubject, type RWSSite,
-  type RWSDataset, type RWSDatasetData,
+  type RWSDataset, type RWSDatasetData, type ParquetColumnFilter,
 } from '../lib/api'
 
 export type ViewKind = 'buckets' | 'objects' | 'drives' | 'sp-objects' | 'rws-studies' | 'rws-detail' | 'parquet'
@@ -52,8 +52,10 @@ export interface BrowserTab {
   parquetHeaders: string[]
   parquetRows: string[][]
   parquetTotal: number
+  parquetFileTotal: number
   parquetOffset: number
   parquetLimit: number
+  parquetFilters: ParquetColumnFilter[]
 }
 
 
@@ -147,8 +149,10 @@ export const useBrowser = defineStore('browser', () => {
       parquetHeaders: [],
       parquetRows: [],
       parquetTotal: 0,
+      parquetFileTotal: 0,
       parquetOffset: 0,
       parquetLimit: 100,
+      parquetFilters: [],
     })
   }
 
@@ -632,10 +636,16 @@ export const useBrowser = defineStore('browser', () => {
     tab.loading = true
     tab.error = ''
     try {
-      const res = await api.readParquet(tab.account, tab.parquetOffset, tab.parquetLimit)
+      const res = await api.queryParquet(
+        tab.account,
+        tab.parquetOffset,
+        tab.parquetLimit,
+        tab.parquetFilters,
+      )
       tab.parquetHeaders = res.Headers || []
       tab.parquetRows = res.Rows || []
       tab.parquetTotal = res.Total || 0
+      tab.parquetFileTotal = res.FileTotal ?? res.Total ?? 0
     } catch (e) {
       tab.error = errText(e)
     } finally {

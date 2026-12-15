@@ -39,7 +39,7 @@ const groups = computed<ProviderGroup[]>(() => {
     result.push({ key: 'rws', label: 'Rave (RWS)', accounts: rwsList })
   }
   if (localList.length > 0) {
-    result.push({ key: 'local', label: '本地 Parquet', accounts: localList })
+    result.push({ key: 'local', label: 'local', accounts: localList })
   }
   return result
 })

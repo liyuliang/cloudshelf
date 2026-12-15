@@ -12,9 +12,10 @@ import (
 
 // ParquetDataDTO 是一页 parquet 预览数据。
 type ParquetDataDTO struct {
-	Headers []string
-	Rows    [][]string
-	Total   int64
+	Headers   []string
+	Rows      [][]string
+	Total     int64
+	FileTotal int64
 }
 
 // OpenLocalParquet 把一个本地 .parquet 文件注册为持久化的 local 账号（名称为 local/{文件名}）。
@@ -76,20 +77,46 @@ func (a *App) RemoveLocalParquet(id int64) error {
 // ReadParquet 读取 local 账号对应 parquet 的一页数据。
 // 路径始终取自账号库，忽略前端传入的值，避免任意文件读取。
 func (a *App) ReadParquet(acc AccountDTO, offset, limit int) (ParquetDataDTO, error) {
+	return a.QueryParquet(acc, offset, limit, nil)
+}
+
+// QueryParquet 按列筛选条件读取 local 账号对应 parquet 的一页数据。
+func (a *App) QueryParquet(acc AccountDTO, offset, limit int, filters []parquetview.ColumnFilter) (ParquetDataDTO, error) {
+	path, err := a.resolveLocalParquetPath(acc.ID)
+	if err != nil {
+		return ParquetDataDTO{}, err
+	}
+	t, err := parquetview.Query(path, int64(offset), int64(limit), filters)
+	if err != nil {
+		return ParquetDataDTO{}, err
+	}
+	return ParquetDataDTO{Headers: t.Headers, Rows: t.Rows, Total: t.Total, FileTotal: t.FileTotal}, nil
+}
+
+// ParquetDistinctValues 返回某列在当前其余列筛选条件下的不重复值，供表头筛选下拉框使用。
+func (a *App) ParquetDistinctValues(acc AccountDTO, column string, filters []parquetview.ColumnFilter, search string) (parquetview.DistinctResult, error) {
+	path, err := a.resolveLocalParquetPath(acc.ID)
+	if err != nil {
+		return parquetview.DistinctResult{}, err
+	}
+	res, err := parquetview.DistinctValues(path, column, filters, search, 0)
+	if err != nil {
+		return parquetview.DistinctResult{}, err
+	}
+	return *res, nil
+}
+
+func (a *App) resolveLocalParquetPath(id int64) (string, error) {
 	s := a.currentStore()
 	if s == nil {
-		return ParquetDataDTO{}, errors.New("账号库未解锁")
+		return "", errors.New("账号库未解锁")
 	}
-	path, ok, err := s.GetLocalPathByID(acc.ID)
+	path, ok, err := s.GetLocalPathByID(id)
 	if err != nil {
-		return ParquetDataDTO{}, err
+		return "", err
 	}
 	if !ok {
-		return ParquetDataDTO{}, errors.New("该账号不是本地 parquet")
+		return "", errors.New("该账号不是本地 parquet")
 	}
-	t, err := parquetview.Read(path, int64(offset), int64(limit))
-	if err != nil {
-		return ParquetDataDTO{}, err
-	}
-	return ParquetDataDTO{Headers: t.Headers, Rows: t.Rows, Total: t.Total}, nil
+	return path, nil
 }

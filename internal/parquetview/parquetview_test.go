@@ -87,6 +87,71 @@ func TestReadTruncated(t *testing.T) {
 	}
 }
 
+func TestQueryAndDistinctValues(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "filter.parquet")
+	rows := []testRow{
+		{ID: 1, Name: "alpha", Score: 10},
+		{ID: 2, Name: "beta", Score: 20},
+		{ID: 3, Name: "alpha", Score: 30},
+		{ID: 4, Name: "gamma", Score: 20},
+		{ID: 5, Name: "", Score: 20},
+	}
+	if err := pq.WriteFile(path, rows); err != nil {
+		t.Fatalf("write parquet: %v", err)
+	}
+
+	// 按 Name 精确多选过滤（alpha + 空值）
+	tbl, err := Query(path, 0, 10, []ColumnFilter{
+		{Column: "Name", UseValues: true, Values: []string{"alpha", ""}},
+	})
+	if err != nil {
+		t.Fatalf("query by values: %v", err)
+	}
+	if tbl.Total != 3 || tbl.FileTotal != 5 {
+		t.Fatalf("total/fileTotal = %d/%d, want 3/5", tbl.Total, tbl.FileTotal)
+	}
+	if len(tbl.Rows) != 3 {
+		t.Fatalf("rows = %d, want 3", len(tbl.Rows))
+	}
+
+	// 多列组合过滤 + 分页
+	tbl2, err := Query(path, 1, 1, []ColumnFilter{
+		{Column: "Score", UseValues: true, Values: []string{"20"}},
+		{Column: "Name", Text: "A"}, // 大小写不敏感匹配 beta, gamma
+	})
+	if err != nil {
+		t.Fatalf("query multi-col: %v", err)
+	}
+	if tbl2.Total != 2 || len(tbl2.Rows) != 1 || tbl2.Rows[0][1] != "gamma" {
+		t.Fatalf("unexpected multi-col result: total=%d rows=%v", tbl2.Total, tbl2.Rows)
+	}
+
+	// DistinctValues 应排除当前列自身过滤，但保留其他列过滤
+	dv, err := DistinctValues(path, "Name", []ColumnFilter{
+		{Column: "Name", UseValues: true, Values: []string{"alpha"}},
+		{Column: "Score", UseValues: true, Values: []string{"20"}},
+	}, "", 100)
+	if err != nil {
+		t.Fatalf("distinct values: %v", err)
+	}
+	// Score == 20 的行中 Name 有 "", "beta", "gamma"（空串排在最前）
+	if !equal(dv.Values, []string{"", "beta", "gamma"}) {
+		t.Fatalf("distinct values = %v, want [\"\" beta gamma]", dv.Values)
+	}
+	if dv.Truncated || dv.TotalRows != 3 {
+		t.Fatalf("truncated=%v totalRows=%d", dv.Truncated, dv.TotalRows)
+	}
+
+	// DistinctValues 支持关键字搜索与数量截断
+	dvSearch, err := DistinctValues(path, "Name", nil, "amm", 1)
+	if err != nil {
+		t.Fatalf("distinct search: %v", err)
+	}
+	if !equal(dvSearch.Values, []string{"gamma"}) || dvSearch.Truncated {
+		t.Fatalf("distinct search = %+v", dvSearch)
+	}
+}
+
 func equal(a, b []string) bool {
 	if len(a) != len(b) {
 		return false
