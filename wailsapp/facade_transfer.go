@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"path/filepath"
 	"sync"
 	"time"
@@ -80,16 +82,84 @@ func (a *App) emitProgress(it TransferItemDTO, done, total int64, status, errMsg
 	})
 }
 
-// runTransfers 四路并发执行传输，逐任务推送 running / done / error 进度事件。
-func (a *App) runTransfers(items []TransferItemDTO, run func(TransferItemDTO, func(int64, int64)) error) TransferResultDTO {
+// CancelTransfer 取消指定 ID 的传输任务（正在传输或排队中均生效）。
+func (a *App) CancelTransfer(id string) {
+	a.transferMu.Lock()
+	cancel := a.transferCancel[id]
+	a.transferMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+// CancelAllTransfers 取消当前所有进行中或排队中的传输任务。
+func (a *App) CancelAllTransfers() {
+	a.transferMu.Lock()
+	cancels := make([]context.CancelFunc, 0, len(a.transferCancel))
+	for _, c := range a.transferCancel {
+		if c != nil {
+			cancels = append(cancels, c)
+		}
+	}
+	a.transferMu.Unlock()
+	for _, c := range cancels {
+		c()
+	}
+}
+
+func (a *App) registerTransfers(items []TransferItemDTO) ([]context.Context, func()) {
+	ctxs := make([]context.Context, len(items))
+	cancels := make([]context.CancelFunc, len(items))
+	a.transferMu.Lock()
+	if a.transferCancel == nil {
+		a.transferCancel = make(map[string]context.CancelFunc)
+	}
+	for i, it := range items {
+		ctx, cancel := context.WithCancel(context.Background())
+		ctxs[i] = ctx
+		cancels[i] = cancel
+		if it.ID != "" {
+			a.transferCancel[it.ID] = cancel
+		}
+	}
+	a.transferMu.Unlock()
+
+	cleanup := func() {
+		a.transferMu.Lock()
+		for _, it := range items {
+			if it.ID != "" {
+				delete(a.transferCancel, it.ID)
+			}
+		}
+		a.transferMu.Unlock()
+		for _, c := range cancels {
+			c()
+		}
+	}
+	return ctxs, cleanup
+}
+
+// runTransfers 四路并发执行传输，逐任务推送 running / done / error / cancelled 进度事件。
+func (a *App) runTransfers(items []TransferItemDTO, run func(context.Context, TransferItemDTO, func(int64, int64)) error) TransferResultDTO {
 	result := TransferResultDTO{Total: len(items)}
+	ctxs, cleanup := a.registerTransfers(items)
+	defer cleanup()
+
 	errs := parallelRun(len(items), maxConcurrent, func(i int) error {
 		it := items[i]
+		ctx := ctxs[i]
+		if ctx.Err() != nil {
+			a.emitProgress(it, 0, 0, "cancelled", "")
+			return context.Canceled
+		}
 		a.emitProgress(it, 0, 0, "running", "")
 
 		var lastPct = -1
 		var lastEmit time.Time
 		progress := func(done, total int64) {
+			if ctx.Err() != nil {
+				return
+			}
 			pct := 0
 			if total > 0 {
 				pct = int(float64(done) / float64(total) * 100)
@@ -103,7 +173,11 @@ func (a *App) runTransfers(items []TransferItemDTO, run func(TransferItemDTO, fu
 			a.emitProgress(it, done, total, "running", "")
 		}
 
-		if err := run(it, progress); err != nil {
+		if err := run(ctx, it, progress); err != nil {
+			if errors.Is(err, context.Canceled) || errors.Is(ctx.Err(), context.Canceled) {
+				a.emitProgress(it, 0, 0, "cancelled", "")
+				return context.Canceled
+			}
 			a.emitProgress(it, 0, 0, "error", err.Error())
 			return err
 		}
@@ -113,7 +187,9 @@ func (a *App) runTransfers(items []TransferItemDTO, run func(TransferItemDTO, fu
 	for _, e := range errs {
 		if e != nil {
 			result.Failed++
-			result.Errors = append(result.Errors, e.Error())
+			if !errors.Is(e, context.Canceled) {
+				result.Errors = append(result.Errors, e.Error())
+			}
 		} else {
 			result.Success++
 		}
@@ -124,16 +200,16 @@ func (a *App) runTransfers(items []TransferItemDTO, run func(TransferItemDTO, fu
 // UploadFiles 并行上传多个本地文件到 bucket/prefix 目录下（key = prefix + 文件名）。
 func (a *App) UploadFiles(acc AccountDTO, bucket, prefix string, items []TransferItemDTO) (TransferResultDTO, error) {
 	m := toAccount(acc)
-	return a.runTransfers(items, func(it TransferItemDTO, progress func(int64, int64)) error {
-		return awss3.UploadFile(m, bucket, prefix+it.Name, filepath.FromSlash(it.LocalPath), progress)
+	return a.runTransfers(items, func(ctx context.Context, it TransferItemDTO, progress func(int64, int64)) error {
+		return awss3.UploadFileContext(ctx, m, bucket, prefix+it.Name, filepath.FromSlash(it.LocalPath), progress)
 	}), nil
 }
 
 // DownloadFiles 并行下载多个对象到 dir 目录（保留相对子目录结构）。
 func (a *App) DownloadFiles(acc AccountDTO, bucket, dir string, items []TransferItemDTO) (TransferResultDTO, error) {
 	m := toAccount(acc)
-	return a.runTransfers(items, func(it TransferItemDTO, progress func(int64, int64)) error {
+	return a.runTransfers(items, func(ctx context.Context, it TransferItemDTO, progress func(int64, int64)) error {
 		local := filepath.Join(filepath.FromSlash(dir), filepath.FromSlash(it.Name))
-		return awss3.DownloadFile(m, bucket, it.Key, local, progress)
+		return awss3.DownloadFileContext(ctx, m, bucket, it.Key, local, progress)
 	}), nil
 }

@@ -250,13 +250,13 @@ async function openLocalParquetPaths(paths: string[]) {
     notify('请先解锁账号库再打开本地文件')
     return
   }
-  const parquet = paths.filter((p) => /\.parquet$/i.test(p))
-  if (parquet.length === 0) {
-    if (paths.length) notify('仅支持拖入 .parquet 文件')
+  const localFiles = paths.filter((p) => /\.(parquet|csv)$/i.test(p))
+  if (localFiles.length === 0) {
+    if (paths.length) notify('仅支持拖入 .parquet 或 .csv 文件')
     return
   }
   let last: Account | null = null
-  for (const p of parquet) {
+  for (const p of localFiles) {
     try {
       last = await api.openLocalParquet(p)
     } catch (e) {
@@ -273,12 +273,12 @@ async function openLocalParquetPaths(paths: string[]) {
   const acc = session.accounts.find((a) => a.ID === opened.ID) ?? opened
   selected.value = acc
   browser.openAccount(acc)
-  notify(parquet.length > 1 ? `已打开 ${parquet.length} 个本地 parquet` : `已打开 ${acc.Name}`)
+  notify(localFiles.length > 1 ? `已打开 ${localFiles.length} 个本地文件` : `已打开 ${acc.Name}`)
 }
 
 async function openLocalParquetFromMenu() {
   try {
-    const path = await api.pickFile('选择本地 Parquet 文件')
+    const path = await api.pickFile('选择本地 Parquet 或 CSV 文件')
     if (!path) return
     await openLocalParquetPaths([path])
   } catch (e) {

@@ -129,6 +129,10 @@ export const api = {
   presignURL: (a: Account, bucket: string, key: string, minutes: number) =>
     App.PresignURL(a, bucket, key, minutes),
   deleteObject: (a: Account, bucket: string, key: string) => App.DeleteObject(a, bucket, key),
+  copyObjects: (a: Account, bucket: string, keys: string[], dstPrefix: string) =>
+    App.CopyObjects(a, bucket, keys, dstPrefix),
+  moveObjects: (a: Account, bucket: string, keys: string[], dstPrefix: string) =>
+    App.MoveObjects(a, bucket, keys, dstPrefix),
   createFolder: (a: Account, bucket: string, prefix: string, name: string) =>
     App.CreateFolder(a, bucket, prefix, name),
   pickDirectory: (title: string) => App.PickDirectory(title),
@@ -142,6 +146,8 @@ export const api = {
     App.UploadFiles(a, bucket, prefix, items),
   downloadFiles: (a: Account, bucket: string, dir: string, items: TransferItem[]) =>
     App.DownloadFiles(a, bucket, dir, items),
+  cancelTransfer: (id: string) => App.CancelTransfer(id),
+  cancelAllTransfers: () => App.CancelAllTransfers(),
   revealInExplorer: (p: string) => App.RevealInExplorer(p),
 
   // SharePoint 浏览（P4）

@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -211,4 +214,41 @@ func (a *App) UploadFile(acc AccountDTO, bucket, key, localPath string) error {
 
 func (a *App) DownloadFile(acc AccountDTO, bucket, key, localPath string) error {
 	return awss3.DownloadFile(toAccount(acc), bucket, key, filepath.FromSlash(localPath), nil)
+}
+
+// CopyObjects 批量复制选中的 S3 对象到目标文件夹前缀 dstPrefix。
+func (a *App) CopyObjects(acc AccountDTO, bucket string, keys []string, dstPrefix string) (TransferResultDTO, error) {
+	return a.batchCopyOrMove(acc, bucket, keys, dstPrefix, false), nil
+}
+
+// MoveObjects 批量移动选中的 S3 对象到目标文件夹前缀 dstPrefix。
+func (a *App) MoveObjects(acc AccountDTO, bucket string, keys []string, dstPrefix string) (TransferResultDTO, error) {
+	return a.batchCopyOrMove(acc, bucket, keys, dstPrefix, true), nil
+}
+
+func (a *App) batchCopyOrMove(acc AccountDTO, bucket string, keys []string, dstPrefix string, removeSrc bool) TransferResultDTO {
+	m := toAccount(acc)
+	cleanPrefix := strings.TrimLeft(dstPrefix, "/")
+	if cleanPrefix != "" && !strings.HasSuffix(cleanPrefix, "/") {
+		cleanPrefix += "/"
+	}
+
+	result := TransferResultDTO{Total: len(keys)}
+	errs := parallelRun(len(keys), maxConcurrent, func(i int) error {
+		srcKey := keys[i]
+		dstKey := cleanPrefix + path.Base(srcKey)
+		if removeSrc {
+			return awss3.MoveObject(context.Background(), m, bucket, srcKey, dstKey)
+		}
+		return awss3.CopyObject(context.Background(), m, bucket, srcKey, dstKey)
+	})
+	for _, e := range errs {
+		if e != nil {
+			result.Failed++
+			result.Errors = append(result.Errors, e.Error())
+		} else {
+			result.Success++
+		}
+	}
+	return result
 }

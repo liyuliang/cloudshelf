@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -300,6 +301,11 @@ func checkWritable(a *model.Account) error {
 
 // UploadFile 上传本地文件到 bucket/key，progress 回调可为 nil。
 func UploadFile(a *model.Account, bucket, key, localPath string, progress func(done, total int64)) error {
+	return UploadFileContext(context.Background(), a, bucket, key, localPath, progress)
+}
+
+// UploadFileContext 支持取消上下文的上传实现。
+func UploadFileContext(ctx context.Context, a *model.Account, bucket, key, localPath string, progress func(done, total int64)) error {
 	if err := checkWritable(a); err != nil {
 		return err
 	}
@@ -314,7 +320,7 @@ func UploadFile(a *model.Account, bucket, key, localPath string, progress func(d
 	}
 	total := info.Size()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()
 	client := newClient(a)
 
@@ -330,7 +336,12 @@ func UploadFile(a *model.Account, bucket, key, localPath string, progress func(d
 
 // DownloadFile 下载 bucket/key 到本地 localPath，progress 回调可为 nil。
 func DownloadFile(a *model.Account, bucket, key, localPath string, progress func(done, total int64)) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	return DownloadFileContext(context.Background(), a, bucket, key, localPath, progress)
+}
+
+// DownloadFileContext 支持取消上下文的下载实现，失败或取消时清理半成品文件。
+func DownloadFileContext(ctx context.Context, a *model.Account, bucket, key, localPath string, progress func(done, total int64)) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()
 	client := newClient(a)
 
@@ -353,11 +364,15 @@ func DownloadFile(a *model.Account, bucket, key, localPath string, progress func
 	if err != nil {
 		return err
 	}
-	defer f.Close()
 
 	pw := &progressWriter{w: f, total: aws.ToInt64(out.ContentLength), cb: progress}
-	_, err = io.Copy(pw, out.Body)
-	return err
+	_, copyErr := io.Copy(pw, out.Body)
+	closeErr := f.Close()
+	if copyErr != nil {
+		_ = os.Remove(localPath)
+		return copyErr
+	}
+	return closeErr
 }
 
 // DeleteObject 删除 bucket/key 指向的对象。
@@ -373,6 +388,49 @@ func DeleteObject(a *model.Account, bucket, key string) error {
 		Key:    &key,
 	})
 	return err
+}
+
+// encodeCopySource 将 bucket/key 逐段进行 PathEscape，生成符合 S3 CopySource 规范的字符串。
+func encodeCopySource(bucket, key string) string {
+	parts := strings.Split(strings.TrimPrefix(key, "/"), "/")
+	for i, p := range parts {
+		parts[i] = url.PathEscape(p)
+	}
+	return url.PathEscape(bucket) + "/" + strings.Join(parts, "/")
+}
+
+// CopyObject 在同桶内复制对象到 dstKey（srcKey == dstKey 时直接返回 nil）。
+func CopyObject(ctx context.Context, a *model.Account, bucket, srcKey, dstKey string) error {
+	if err := checkWritable(a); err != nil {
+		return err
+	}
+	if srcKey == dstKey {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	client := newClient(a)
+	src := encodeCopySource(bucket, srcKey)
+	_, err := client.CopyObject(ctx, &s3.CopyObjectInput{
+		Bucket:     &bucket,
+		Key:        &dstKey,
+		CopySource: &src,
+	})
+	return err
+}
+
+// MoveObject 在同桶内移动对象（先复制成功后再删除源对象）。
+func MoveObject(ctx context.Context, a *model.Account, bucket, srcKey, dstKey string) error {
+	if err := checkWritable(a); err != nil {
+		return err
+	}
+	if srcKey == dstKey {
+		return nil
+	}
+	if err := CopyObject(ctx, a, bucket, srcKey, dstKey); err != nil {
+		return err
+	}
+	return DeleteObject(a, bucket, srcKey)
 }
 
 // CreateFolder 在 bucket 的 prefix 下创建一个名为 name 的"文件夹"（S3 用以 / 结尾的空对象表示）。

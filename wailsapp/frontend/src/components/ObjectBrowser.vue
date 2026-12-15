@@ -24,6 +24,10 @@ const folderName = ref('')
 const deleteStage = ref<0 | 1 | 2>(0)
 const busyText = ref('')
 const notice = ref('')
+const transferMode = ref<'copy' | 'move' | null>(null)
+const dstPrefix = ref('')
+const pickerDirs = ref<S3Object[]>([])
+const pickerLoading = ref(false)
 let searchTimer: number | undefined
 let noticeTimer: number | undefined
 
@@ -191,6 +195,55 @@ async function download() {
     busyText.value = ''
   }
 }
+
+function checkedFiles(): S3Object[] {
+  return props.tab.objects.filter((o) => !o.IsDir && checked.value[o.Key])
+}
+
+async function browsePicker(prefix: string) {
+  const clean = prefix.replace(/^\/+/, '')
+  const normalized = clean && !clean.endsWith('/') ? clean + '/' : clean
+  dstPrefix.value = normalized
+  pickerLoading.value = true
+  try {
+    const res = await api.listObjects(props.tab.account, props.tab.bucket, normalized)
+    pickerDirs.value = (res.Items || []).filter((o) => o.IsDir)
+  } catch (e) {
+    notify('加载目录失败：' + errText(e))
+  } finally {
+    pickerLoading.value = false
+  }
+}
+
+function openMoveCopy(mode: 'copy' | 'move') {
+  if (checkedFiles().length === 0) return notify('请先勾选要操作的文件（行左侧复选框）')
+  transferMode.value = mode
+  void browsePicker(props.tab.prefix)
+}
+
+async function confirmMoveCopy() {
+  const mode = transferMode.value
+  const files = checkedFiles()
+  if (!mode || files.length === 0) return
+  const target = dstPrefix.value.trim().replace(/^\/+/, '')
+  const normalized = target && !target.endsWith('/') ? target + '/' : target
+  transferMode.value = null
+  const verb = mode === 'move' ? '移动' : '复制'
+  busyText.value = `${verb}中…`
+  try {
+    const keys = files.map((f) => f.Key)
+    const res =
+      mode === 'move'
+        ? await api.moveObjects(props.tab.account, props.tab.bucket, keys, normalized)
+        : await api.copyObjects(props.tab.account, props.tab.bucket, keys, normalized)
+    await browser.navigate(props.tab, props.tab.prefix)
+    reportResult(res, verb)
+  } catch (e) {
+    props.tab.error = errText(e)
+  } finally {
+    busyText.value = ''
+  }
+}
 </script>
 
 <template>
@@ -280,6 +333,12 @@ async function download() {
       <button class="btn" :disabled="!!busyText" @click="download">
         下载文件<span v-if="checkedCount"> ({{ checkedCount }})</span>
       </button>
+      <button class="btn" :disabled="!!busyText || !checkedCount" @click="openMoveCopy('copy')">
+        复制到…<span v-if="checkedCount"> ({{ checkedCount }})</span>
+      </button>
+      <button class="btn" :disabled="!!busyText || !checkedCount" @click="openMoveCopy('move')">
+        移动到…<span v-if="checkedCount"> ({{ checkedCount }})</span>
+      </button>
       <button class="btn btn-danger" :disabled="!!busyText" @click="askDelete">删除</button>
       <button class="btn" @click="openPresign">Web URL</button>
       <button class="btn" @click="folderDialog = true">新建文件夹</button>
@@ -345,5 +404,59 @@ async function download() {
       @close="lanShareDialog = false"
       @notify="notify"
     />
+
+    <Modal
+      v-if="transferMode"
+      :title="transferMode === 'move' ? '移动文件到文件夹' : '复制文件到文件夹'"
+      width="440px"
+      @close="transferMode = null"
+    >
+      <p class="faint" style="margin: 0 0 8px">
+        已选择 {{ checkedCount }} 个文件，目标 Bucket：{{ tab.bucket }}
+      </p>
+      <div class="form-row">
+        <label>目标路径</label>
+        <input
+          v-model="dstPrefix"
+          class="input"
+          placeholder="留空表示根目录，例如 archive/2026/"
+          @keyup.enter="confirmMoveCopy"
+        />
+      </div>
+      <div class="picker-box">
+        <div class="picker-bar">
+          <button class="btn btn-ghost" :disabled="pickerLoading" @click="browsePicker('')">/ 根目录</button>
+          <button
+            v-if="dstPrefix"
+            class="btn btn-ghost"
+            :disabled="pickerLoading"
+            @click="browsePicker(parentPrefix(dstPrefix))"
+          >
+            ⬆ 上一级
+          </button>
+          <span v-if="pickerLoading" class="faint" style="margin-left: auto; font-size: 11px">加载中…</span>
+        </div>
+        <div class="picker-list">
+          <div
+            v-for="d in pickerDirs"
+            :key="d.Key"
+            class="picker-dir"
+            @click="browsePicker(d.Key)"
+          >
+            <span>📁</span>
+            <span>{{ d.Name }}</span>
+          </div>
+          <p v-if="!pickerLoading && pickerDirs.length === 0" class="faint" style="margin: 8px; font-size: 12px">
+            当前目录下没有子文件夹
+          </p>
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button class="btn" @click="transferMode = null">取消</button>
+        <button class="btn btn-primary" @click="confirmMoveCopy">
+          {{ transferMode === 'move' ? '确定移动' : '确定复制' }}
+        </button>
+      </div>
+    </Modal>
   </div>
 </template>

@@ -18,6 +18,9 @@ type App struct {
 	// quitting 标记正在走托盘「退出」流程：置位后 OnBeforeClose 放行真正关闭，
 	// 否则关闭按钮一律改为隐藏到托盘。
 	quitting atomic.Bool
+
+	transferMu     sync.Mutex
+	transferCancel map[string]context.CancelFunc
 }
 
 func NewApp() *App {

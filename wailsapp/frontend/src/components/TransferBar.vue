@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { EventsOn } from '../../wailsjs/runtime/runtime'
-import type { TransferProgress } from '../lib/api'
+import { api, type TransferProgress } from '../lib/api'
 
 interface Row {
   id: string
@@ -9,6 +9,7 @@ interface Row {
   percent: number
   status: string
   error: string
+  cancelling?: boolean
 }
 
 const rows = ref<Row[]>([])
@@ -22,14 +23,21 @@ onMounted(() => {
     const first = args.length === 1 ? args[0] : args
     const p = (Array.isArray(first) ? first[0] : first) as TransferProgress | undefined
     if (!p || !p.ID) return
+    const idx = rows.value.findIndex((r) => r.id === p.ID)
+    const prev = idx >= 0 ? rows.value[idx] : undefined
+    // 已取消的任务忽略滞后到达的 running 事件
+    if (prev?.status === 'cancelled' && p.Status === 'running') return
     const row: Row = {
       id: p.ID,
       name: p.Name,
-      percent: Math.max(0, Math.min(100, p.Percent || 0)),
+      percent:
+        p.Status === 'cancelled' && prev
+          ? prev.percent
+          : Math.max(0, Math.min(100, p.Percent || 0)),
       status: p.Status,
       error: p.Error || '',
+      cancelling: p.Status === 'running' ? prev?.cancelling : false,
     }
-    const idx = rows.value.findIndex((r) => r.id === p.ID)
     if (idx < 0) rows.value.push(row)
     else rows.value[idx] = row
     // 防止长期运行后行数无限增长：超过上限时丢弃最早的已结束行
@@ -58,9 +66,24 @@ function clearFinished() {
   rows.value = rows.value.filter((r) => r.status === 'running')
 }
 
+function cancelOne(r: Row) {
+  if (r.status !== 'running' || r.cancelling) return
+  r.cancelling = true
+  void api.cancelTransfer(r.id)
+}
+
+function cancelAll() {
+  for (const r of rows.value) {
+    if (r.status === 'running') r.cancelling = true
+  }
+  void api.cancelAllTransfers()
+}
+
 function statusText(r: Row): string {
   if (r.status === 'done') return '✓ 完成'
   if (r.status === 'error') return '✗ 失败'
+  if (r.status === 'cancelled') return '已取消'
+  if (r.cancelling) return '取消中…'
   return '传输中'
 }
 </script>
@@ -72,6 +95,14 @@ function statusText(r: Row): string {
       <span v-if="running" class="badge badge-accent">{{ running }} 进行中</span>
       <span v-if="finished" class="badge badge-success">{{ finished }} 已结束</span>
       <div class="topbar-spacer"></div>
+      <button
+        v-if="running"
+        class="btn btn-ghost btn-icon"
+        title="取消全部进行中的传输"
+        @click="cancelAll"
+      >
+        全部取消
+      </button>
       <button class="btn btn-ghost btn-icon" title="清除已结束的任务" @click="clearFinished">清除已完成</button>
     </div>
     <div class="transfer-scroll">
@@ -79,16 +110,34 @@ function statusText(r: Row): string {
         <span class="transfer-name" :title="r.name">{{ r.name }}</span>
         <span
           class="transfer-state"
-          :class="{ ok: r.status === 'done', bad: r.status === 'error' }"
+          :class="{
+            ok: r.status === 'done',
+            bad: r.status === 'error',
+            cancelled: r.status === 'cancelled',
+          }"
         >{{ statusText(r) }}</span>
         <div class="progress-track">
           <div
             class="progress-fill"
-            :class="{ done: r.status === 'done', bad: r.status === 'error' }"
+            :class="{
+              done: r.status === 'done',
+              bad: r.status === 'error',
+              cancelled: r.status === 'cancelled',
+            }"
             :style="{ width: r.percent + '%' }"
           ></div>
         </div>
         <span class="transfer-pct mono">{{ r.percent }}%</span>
+        <button
+          v-if="r.status === 'running'"
+          class="btn btn-ghost transfer-cancel"
+          :disabled="r.cancelling"
+          title="取消此任务"
+          @click="cancelOne(r)"
+        >
+          取消
+        </button>
+        <span v-else></span>
       </div>
       <div v-if="rows.some((r) => r.status === 'error' && r.error)" class="transfer-errors">
         <p v-for="r in rows.filter((x) => x.status === 'error' && x.error)" :key="r.id" class="error-text">

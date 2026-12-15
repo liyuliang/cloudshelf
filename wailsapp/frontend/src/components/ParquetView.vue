@@ -335,7 +335,7 @@ onBeforeUnmount(() => {
         </table>
         <p v-if="tab.loading" class="empty-hint faint">正在加载…</p>
         <p v-else-if="!tab.parquetHeaders.length && !tab.error" class="empty-hint faint">
-          这个 parquet 文件没有列
+          这个文件没有列
         </p>
         <p v-else-if="tab.parquetHeaders.length && !tab.parquetRows.length && !tab.error" class="empty-hint faint">
           没有符合当前筛选条件的数据
@@ -560,7 +560,7 @@ onBeforeUnmount(() => {
 }
 .pq-table thead th.pq-th-filtered {
   color: var(--text);
-  background: #20273b;
+  background: var(--bg-active);
 }
 .pq-th-inner {
   display: flex;

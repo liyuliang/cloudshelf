@@ -3,6 +3,16 @@ import { ref } from 'vue'
 
 const emit = defineEmits<{ action: [name: string] }>()
 const open = ref<string | null>(null)
+const theme = ref<'dark' | 'light'>(
+  document.documentElement.dataset.theme === 'light' ? 'light' : 'dark',
+)
+
+function toggleTheme() {
+  const next = theme.value === 'dark' ? 'light' : 'dark'
+  theme.value = next
+  document.documentElement.dataset.theme = next
+  localStorage.setItem('cloudshelf:theme', next)
+}
 
 type Item = { key: string; label: string; disabled?: boolean }
 type Group = { name: string; items: Item[] }
@@ -19,7 +29,7 @@ const groups: Group[] = [
       { key: 'test-account', label: '测试连接' },
       { key: 'export', label: '导出账号' },
       { key: 'import', label: '导入账号' },
-      { key: 'open-local-parquet', label: '打开本地 Parquet…' },
+      { key: 'open-local-parquet', label: '打开本地文件 (Parquet/CSV)…' },
     ],
   },
   {
@@ -82,5 +92,12 @@ function pick(key: string, disabled?: boolean) {
       </div>
     </nav>
     <div class="topbar-spacer"></div>
+    <button
+      class="btn btn-ghost theme-toggle"
+      :title="theme === 'dark' ? '当前：黑夜模式，点击切换到白天模式' : '当前：白天模式，点击切换到黑夜模式'"
+      @click="toggleTheme"
+    >
+      {{ theme === 'dark' ? '🌙 黑夜' : '☀ 白天' }}
+    </button>
   </header>
 </template>

@@ -1,12 +1,14 @@
-// Package parquetview 读取本地 .parquet 文件用于只读预览。
+// Package parquetview 读取本地 .parquet / .csv 文件用于只读预览。
 // 只返回表头与一页行数据（字符串化），不加载整个文件到内存。
 package parquetview
 
 import (
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -72,6 +74,10 @@ func Query(path string, offset, limit int64, filters []ColumnFilter) (tbl *Table
 	}
 	if offset < 0 {
 		offset = 0
+	}
+
+	if isCSVPath(path) {
+		return queryCSV(path, offset, limit, filters)
 	}
 
 	f, file, headers, err := openFile(path)
@@ -155,6 +161,10 @@ func DistinctValues(path, column string, filters []ColumnFilter, search string, 
 		maxValues = defaultMaxDistinct
 	}
 
+	if isCSVPath(path) {
+		return distinctCSV(path, column, filters, search, maxValues)
+	}
+
 	f, file, headers, err := openFile(path)
 	if err != nil {
 		return nil, err
@@ -218,12 +228,7 @@ func DistinctValues(path, column string, filters []ColumnFilter, search string, 
 		}
 	}
 
-	sort.Slice(values, func(i, j int) bool {
-		if values[i] == "" || values[j] == "" {
-			return values[i] == "" && values[j] != ""
-		}
-		return values[i] < values[j]
-	})
+	sortDistinctValues(values)
 
 	return &DistinctResult{
 		Values:    values,
@@ -314,19 +319,200 @@ func compileFilters(filters []ColumnFilter, headers []string, excludeCol string)
 	return out
 }
 
+func matchesFilterValue(val string, cf compiledFilter) bool {
+	if cf.useValues {
+		if _, ok := cf.values[val]; !ok {
+			return false
+		}
+	}
+	if cf.textLower != "" && !strings.Contains(strings.ToLower(val), cf.textLower) {
+		return false
+	}
+	return true
+}
+
 func matchesFilters(m map[string]any, filters []compiledFilter) bool {
 	for _, cf := range filters {
-		val := formatValue(m[cf.column])
-		if cf.useValues {
-			if _, ok := cf.values[val]; !ok {
-				return false
-			}
-		}
-		if cf.textLower != "" && !strings.Contains(strings.ToLower(val), cf.textLower) {
+		if !matchesFilterValue(formatValue(m[cf.column]), cf) {
 			return false
 		}
 	}
 	return true
+}
+
+func isCSVPath(path string) bool {
+	return strings.EqualFold(filepath.Ext(path), ".csv")
+}
+
+func openCSV(path string) (*os.File, *csv.Reader, []string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	r := csv.NewReader(f)
+	r.LazyQuotes = true
+	r.FieldsPerRecord = -1
+
+	headers, err := r.Read()
+	if err == io.EOF {
+		return f, r, []string{}, nil
+	}
+	if err != nil {
+		f.Close()
+		return nil, nil, nil, fmt.Errorf("解析 csv 表头失败: %w", err)
+	}
+	if len(headers) > 0 {
+		// 去除 Excel 等工具导出 CSV 时常见的前导 UTF-8 BOM。
+		headers[0] = strings.TrimPrefix(headers[0], "\uFEFF")
+	}
+	return f, r, headers, nil
+}
+
+func resolveFilterIndices(filters []compiledFilter, headers []string) []int {
+	if len(filters) == 0 {
+		return nil
+	}
+	idxMap := make(map[string]int, len(headers))
+	for i, h := range headers {
+		idxMap[h] = i
+	}
+	indices := make([]int, len(filters))
+	for i, cf := range filters {
+		if idx, ok := idxMap[cf.column]; ok {
+			indices[i] = idx
+		} else {
+			indices[i] = -1
+		}
+	}
+	return indices
+}
+
+func csvCell(rec []string, idx int) string {
+	if idx < 0 || idx >= len(rec) {
+		return ""
+	}
+	return truncate(rec[idx])
+}
+
+func matchesSliceFilters(rec []string, filters []compiledFilter, indices []int) bool {
+	for i, cf := range filters {
+		if !matchesFilterValue(csvCell(rec, indices[i]), cf) {
+			return false
+		}
+	}
+	return true
+}
+
+func queryCSV(path string, offset, limit int64, filters []ColumnFilter) (*Table, error) {
+	f, r, headers, err := openCSV(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+
+	if len(headers) == 0 {
+		return &Table{Headers: []string{}, Rows: [][]string{}, Total: 0, FileTotal: 0}, nil
+	}
+
+	active := compileFilters(filters, headers, "")
+	indices := resolveFilterIndices(active, headers)
+	rows := make([][]string, 0, limit)
+	var fileTotal, matched int64
+
+	for {
+		rec, rerr := r.Read()
+		if rerr == io.EOF {
+			break
+		}
+		if rerr != nil {
+			return nil, fmt.Errorf("解析 csv 失败: %w", rerr)
+		}
+		fileTotal++
+		if len(active) > 0 && !matchesSliceFilters(rec, active, indices) {
+			continue
+		}
+		if matched >= offset && int64(len(rows)) < limit {
+			row := make([]string, len(headers))
+			for i := range headers {
+				row[i] = csvCell(rec, i)
+			}
+			rows = append(rows, row)
+		}
+		matched++
+	}
+
+	return &Table{Headers: headers, Rows: rows, Total: matched, FileTotal: fileTotal}, nil
+}
+
+func distinctCSV(path, column string, filters []ColumnFilter, search string, maxValues int) (*DistinctResult, error) {
+	f, r, headers, err := openCSV(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+
+	colIdx := -1
+	for i, h := range headers {
+		if h == column {
+			colIdx = i
+			break
+		}
+	}
+	if colIdx < 0 {
+		return &DistinctResult{Values: []string{}, TotalRows: 0}, nil
+	}
+
+	active := compileFilters(filters, headers, column)
+	indices := resolveFilterIndices(active, headers)
+	searchLower := strings.ToLower(strings.TrimSpace(search))
+
+	seen := make(map[string]struct{})
+	values := make([]string, 0, 64)
+	truncated := false
+	var matchedRows int64
+
+	for {
+		rec, rerr := r.Read()
+		if rerr == io.EOF {
+			break
+		}
+		if rerr != nil {
+			return nil, fmt.Errorf("解析 csv 失败: %w", rerr)
+		}
+		if len(active) > 0 && !matchesSliceFilters(rec, active, indices) {
+			continue
+		}
+		matchedRows++
+		val := csvCell(rec, colIdx)
+		if searchLower != "" && !strings.Contains(strings.ToLower(val), searchLower) {
+			continue
+		}
+		if _, ok := seen[val]; ok {
+			continue
+		}
+		if len(values) >= maxValues {
+			truncated = true
+			continue
+		}
+		seen[val] = struct{}{}
+		values = append(values, val)
+	}
+
+	sortDistinctValues(values)
+	return &DistinctResult{
+		Values:    values,
+		Truncated: truncated,
+		TotalRows: matchedRows,
+	}, nil
+}
+
+func sortDistinctValues(values []string) {
+	sort.Slice(values, func(i, j int) bool {
+		if values[i] == "" || values[j] == "" {
+			return values[i] == "" && values[j] != ""
+		}
+		return values[i] < values[j]
+	})
 }
 
 func formatRow(m map[string]any, headers []string) []string {

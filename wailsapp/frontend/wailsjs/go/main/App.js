@@ -10,6 +10,14 @@ export function ApplyUpdate(arg1, arg2) {
   return window['go']['main']['App']['ApplyUpdate'](arg1, arg2);
 }
 
+export function CancelAllTransfers() {
+  return window['go']['main']['App']['CancelAllTransfers']();
+}
+
+export function CancelTransfer(arg1) {
+  return window['go']['main']['App']['CancelTransfer'](arg1);
+}
+
 export function ChangeDBLocation(arg1) {
   return window['go']['main']['App']['ChangeDBLocation'](arg1);
 }
@@ -24,6 +32,10 @@ export function CheckForUpdate() {
 
 export function CheckProxy(arg1, arg2, arg3) {
   return window['go']['main']['App']['CheckProxy'](arg1, arg2, arg3);
+}
+
+export function CopyObjects(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['CopyObjects'](arg1, arg2, arg3, arg4);
 }
 
 export function CopyText(arg1) {
@@ -132,6 +144,10 @@ export function ListObjectsRecursive(arg1, arg2, arg3) {
 
 export function Lock() {
   return window['go']['main']['App']['Lock']();
+}
+
+export function MoveObjects(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['MoveObjects'](arg1, arg2, arg3, arg4);
 }
 
 export function NeedSharePassword(arg1) {

@@ -18,7 +18,7 @@ type ParquetDataDTO struct {
 	FileTotal int64
 }
 
-// OpenLocalParquet 把一个本地 .parquet 文件注册为持久化的 local 账号（名称为 local/{文件名}）。
+// OpenLocalParquet 把一个本地 .parquet / .csv 文件注册为持久化的 local 账号（名称为 local/{文件名}）。
 // 同一路径重复打开时返回已存在的账号（不再新增）。
 func (a *App) OpenLocalParquet(path string) (AccountDTO, error) {
 	s := a.currentStore()
@@ -32,15 +32,16 @@ func (a *App) OpenLocalParquet(path string) (AccountDTO, error) {
 	if err != nil {
 		return AccountDTO{}, err
 	}
-	if !strings.EqualFold(filepath.Ext(abs), ".parquet") {
-		return AccountDTO{}, errors.New("仅支持 .parquet 文件")
+	ext := filepath.Ext(abs)
+	if !strings.EqualFold(ext, ".parquet") && !strings.EqualFold(ext, ".csv") {
+		return AccountDTO{}, errors.New("仅支持 .parquet 或 .csv 文件")
 	}
 	info, err := os.Stat(abs)
 	if err != nil {
 		return AccountDTO{}, err
 	}
 	if info.IsDir() {
-		return AccountDTO{}, errors.New("这是一个目录，请拖入 .parquet 文件")
+		return AccountDTO{}, errors.New("这是一个目录，请拖入 .parquet 或 .csv 文件")
 	}
 
 	if existing, ok, err := s.FindLocalAccountByPath(abs); err != nil {

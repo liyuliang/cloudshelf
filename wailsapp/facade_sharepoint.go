@@ -110,8 +110,8 @@ func (a *App) SPUploadFiles(acc AccountDTO, driveID, itemPath string, items []SP
 	for i, it := range items {
 		transferItems[i] = TransferItemDTO{ID: it.ID, Name: it.Name, LocalPath: it.LocalPath}
 	}
-	return a.runTransfers(transferItems, func(it TransferItemDTO, progress func(int64, int64)) error {
-		return sharepoint.UploadItem(context.Background(), cfg, driveID, itemPath, filepath.FromSlash(it.LocalPath), progress)
+	return a.runTransfers(transferItems, func(ctx context.Context, it TransferItemDTO, progress func(int64, int64)) error {
+		return sharepoint.UploadItem(ctx, cfg, driveID, itemPath, filepath.FromSlash(it.LocalPath), progress)
 	}), nil
 }
 
@@ -121,8 +121,8 @@ func (a *App) SPDownloadFiles(acc AccountDTO, driveID, dir string, items []SPTra
 	for i, it := range items {
 		transferItems[i] = TransferItemDTO{ID: it.ID, Name: it.Name, Key: it.ItemID}
 	}
-	return a.runTransfers(transferItems, func(it TransferItemDTO, progress func(int64, int64)) error {
+	return a.runTransfers(transferItems, func(ctx context.Context, it TransferItemDTO, progress func(int64, int64)) error {
 		local := filepath.Join(filepath.FromSlash(dir), it.Name)
-		return sharepoint.DownloadItem(context.Background(), cfg, driveID, it.Key, local, progress)
+		return sharepoint.DownloadItem(ctx, cfg, driveID, it.Key, local, progress)
 	}), nil
 }

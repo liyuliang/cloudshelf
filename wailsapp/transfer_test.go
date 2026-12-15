@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"sync"
 	"sync/atomic"
@@ -56,5 +57,35 @@ func TestParallelRunLimitsConcurrency(t *testing.T) {
 	}
 	if cur != 0 {
 		t.Fatalf("仍有 %d 个任务未退出", cur)
+	}
+}
+
+// TestRunTransfersCancel 验证单任务取消（CancelTransfer）能立即中止对应传输而不影响其余任务。
+func TestRunTransfersCancel(t *testing.T) {
+	app := NewApp()
+	items := []TransferItemDTO{
+		{ID: "t1", Name: "fast.bin"},
+		{ID: "t2", Name: "slow.bin"},
+	}
+
+	started := make(chan struct{})
+	res := app.runTransfers(items, func(ctx context.Context, it TransferItemDTO, _ func(int64, int64)) error {
+		if it.ID == "t1" {
+			return nil
+		}
+		close(started)
+		go func() {
+			<-started
+			app.CancelTransfer("t2")
+		}()
+		<-ctx.Done()
+		return ctx.Err()
+	})
+
+	if res.Total != 2 || res.Success != 1 || res.Failed != 1 {
+		t.Fatalf("unexpected result: %+v", res)
+	}
+	if len(res.Errors) != 0 {
+		t.Fatalf("取消不应计入失败错误消息: %v", res.Errors)
 	}
 }

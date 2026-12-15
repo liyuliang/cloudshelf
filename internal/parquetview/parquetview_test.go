@@ -152,6 +152,49 @@ func TestQueryAndDistinctValues(t *testing.T) {
 	}
 }
 
+func TestCSVQueryAndDistinctValues(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sample.csv")
+	// 含 UTF-8 BOM、空单元格、缺列行
+	content := "\uFEFFID,Name,Score\n1,alpha,10\n2,beta,20\n3,alpha\n4,,20\n"
+	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+		t.Fatalf("write csv: %v", err)
+	}
+
+	tbl, err := Query(path, 0, 10, nil)
+	if err != nil {
+		t.Fatalf("read csv: %v", err)
+	}
+	if !equal(tbl.Headers, []string{"ID", "Name", "Score"}) {
+		t.Fatalf("csv headers = %v (BOM stripped?)", tbl.Headers)
+	}
+	if tbl.Total != 4 || tbl.FileTotal != 4 {
+		t.Fatalf("csv total/fileTotal = %d/%d, want 4/4", tbl.Total, tbl.FileTotal)
+	}
+	if tbl.Rows[2][2] != "" {
+		t.Fatalf("short row padding = %q, want empty", tbl.Rows[2][2])
+	}
+
+	filtered, err := Query(path, 0, 10, []ColumnFilter{
+		{Column: "Score", UseValues: true, Values: []string{"20"}},
+	})
+	if err != nil {
+		t.Fatalf("query csv: %v", err)
+	}
+	if filtered.Total != 2 || filtered.FileTotal != 4 {
+		t.Fatalf("filtered total/fileTotal = %d/%d, want 2/4", filtered.Total, filtered.FileTotal)
+	}
+
+	dv, err := DistinctValues(path, "Name", []ColumnFilter{
+		{Column: "Score", UseValues: true, Values: []string{"20"}},
+	}, "", 100)
+	if err != nil {
+		t.Fatalf("distinct csv: %v", err)
+	}
+	if !equal(dv.Values, []string{"", "beta"}) {
+		t.Fatalf("distinct csv values = %v, want [\"\" beta]", dv.Values)
+	}
+}
+
 func equal(a, b []string) bool {
 	if len(a) != len(b) {
 		return false

@@ -7,6 +7,10 @@ export function AddAccount(arg1:main.AccountDTO):Promise<void>;
 
 export function ApplyUpdate(arg1:string,arg2:string):Promise<void>;
 
+export function CancelAllTransfers():Promise<void>;
+
+export function CancelTransfer(arg1:string):Promise<void>;
+
 export function ChangeDBLocation(arg1:string):Promise<void>;
 
 export function ChangeMasterPassword(arg1:string):Promise<void>;
@@ -14,6 +18,8 @@ export function ChangeMasterPassword(arg1:string):Promise<void>;
 export function CheckForUpdate():Promise<main.ReleaseInfoDTO>;
 
 export function CheckProxy(arg1:main.ProxyDTO,arg2:string,arg3:number):Promise<string>;
+
+export function CopyObjects(arg1:main.AccountDTO,arg2:string,arg3:Array<string>,arg4:string):Promise<main.TransferResultDTO>;
 
 export function CopyText(arg1:string):Promise<void>;
 
@@ -68,6 +74,8 @@ export function ListObjects(arg1:main.AccountDTO,arg2:string,arg3:string):Promis
 export function ListObjectsRecursive(arg1:main.AccountDTO,arg2:string,arg3:string):Promise<Array<main.ObjectDTO>>;
 
 export function Lock():Promise<void>;
+
+export function MoveObjects(arg1:main.AccountDTO,arg2:string,arg3:Array<string>,arg4:string):Promise<main.TransferResultDTO>;
 
 export function NeedSharePassword(arg1:string):Promise<boolean>;
 
