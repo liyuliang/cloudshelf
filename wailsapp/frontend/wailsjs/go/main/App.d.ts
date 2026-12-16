@@ -19,7 +19,7 @@ export function CheckForUpdate():Promise<main.ReleaseInfoDTO>;
 
 export function CheckProxy(arg1:main.ProxyDTO,arg2:string,arg3:number):Promise<string>;
 
-export function CopyObjects(arg1:main.AccountDTO,arg2:string,arg3:Array<string>,arg4:string):Promise<main.TransferResultDTO>;
+export function CopyObjects(arg1:main.AccountDTO,arg2:string,arg3:Array<main.TransferItemDTO>,arg4:string):Promise<main.TransferResultDTO>;
 
 export function CopyText(arg1:string):Promise<void>;
 
@@ -75,7 +75,7 @@ export function ListObjectsRecursive(arg1:main.AccountDTO,arg2:string,arg3:strin
 
 export function Lock():Promise<void>;
 
-export function MoveObjects(arg1:main.AccountDTO,arg2:string,arg3:Array<string>,arg4:string):Promise<main.TransferResultDTO>;
+export function MoveObjects(arg1:main.AccountDTO,arg2:string,arg3:Array<main.TransferItemDTO>,arg4:string):Promise<main.TransferResultDTO>;
 
 export function NeedSharePassword(arg1:string):Promise<boolean>;
 

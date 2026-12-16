@@ -34,6 +34,13 @@ let noticeTimer: number | undefined
 const selectedObj = computed(() => props.tab.objects.find((o) => o.Key === selectedKey.value) ?? null)
 const crumbs = computed(() => breadcrumbs(props.tab.prefix))
 const checkedCount = computed(() => Object.values(checked.value).filter(Boolean).length)
+const selectableFiles = computed(() => props.tab.objects.filter((o) => !o.IsDir))
+const allChecked = computed(
+  () => selectableFiles.value.length > 0 && selectableFiles.value.every((o) => !!checked.value[o.Key]),
+)
+const someChecked = computed(
+  () => !allChecked.value && selectableFiles.value.some((o) => !!checked.value[o.Key]),
+)
 
 watch(
   () => props.tab.bucket,
@@ -75,6 +82,16 @@ function select(o: S3Object) {
 
 function toggleCheck(o: S3Object) {
   checked.value[o.Key] = !checked.value[o.Key]
+}
+
+function toggleAll() {
+  if (allChecked.value) {
+    checked.value = {}
+    return
+  }
+  const next: Record<string, boolean> = {}
+  for (const o of selectableFiles.value) next[o.Key] = true
+  checked.value = next
 }
 
 function open(o: S3Object) {
@@ -231,11 +248,14 @@ async function confirmMoveCopy() {
   const verb = mode === 'move' ? '移动' : '复制'
   busyText.value = `${verb}中…`
   try {
-    const keys = files.map((f) => f.Key)
+    const items: TransferItem[] = files.map((f) => {
+      const name = f.Name.split('/').pop() || f.Name
+      return { ID: makeTaskId(), Name: `[${verb}] ${name}`, Key: f.Key, LocalPath: '' }
+    })
     const res =
       mode === 'move'
-        ? await api.moveObjects(props.tab.account, props.tab.bucket, keys, normalized)
-        : await api.copyObjects(props.tab.account, props.tab.bucket, keys, normalized)
+        ? await api.moveObjects(props.tab.account, props.tab.bucket, items, normalized)
+        : await api.copyObjects(props.tab.account, props.tab.bucket, items, normalized)
     await browser.navigate(props.tab, props.tab.prefix)
     reportResult(res, verb)
   } catch (e) {
@@ -280,7 +300,19 @@ async function confirmMoveCopy() {
 
     <div class="table-wrap">
       <div class="obj-grid table-header">
-        <span>名称</span><span>大小</span><span>类型</span><span>修改时间</span>
+        <span class="cell-main">
+          <input
+            class="row-check"
+            type="checkbox"
+            :checked="allChecked"
+            :indeterminate.prop="someChecked"
+            :disabled="selectableFiles.length === 0"
+            title="全选 / 取消全选"
+            @change="toggleAll"
+          />
+          <span>名称</span>
+        </span>
+        <span>大小</span><span>类型</span><span>修改时间</span>
       </div>
       <div class="table-scroll">
         <div v-if="tab.prefix !== ''" class="obj-grid table-row back-row" @dblclick="goUp">

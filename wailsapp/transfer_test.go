@@ -89,3 +89,30 @@ func TestRunTransfersCancel(t *testing.T) {
 		t.Fatalf("取消不应计入失败错误消息: %v", res.Errors)
 	}
 }
+
+// TestCopyMoveObjectsThroughRunTransfers 验证 CopyObjects / MoveObjects 经由 runTransfers 执行，支持多任务与错误汇总。
+func TestCopyMoveObjectsThroughRunTransfers(t *testing.T) {
+	app := NewApp()
+	items := []TransferItemDTO{
+		{ID: "c1", Name: "[复制] a.txt", Key: "dir/a.txt"},
+		{ID: "c2", Name: "[复制] b.txt", Key: "dir/b.txt"},
+	}
+
+	// 同目录复制（srcKey == dstKey）应在无网络调用的情况下直接成功
+	res, err := app.CopyObjects(AccountDTO{}, "bucket", items, "dir")
+	if err != nil {
+		t.Fatalf("CopyObjects returned unexpected error: %v", err)
+	}
+	if res.Total != 2 || res.Success != 2 || res.Failed != 0 {
+		t.Fatalf("unexpected copy result: %+v", res)
+	}
+
+	// 同目录移动（srcKey == dstKey）也应经由 runTransfers 正常返回成功
+	mvRes, err := app.MoveObjects(AccountDTO{}, "bucket", items, "dir/")
+	if err != nil {
+		t.Fatalf("MoveObjects returned unexpected error: %v", err)
+	}
+	if mvRes.Total != 2 || mvRes.Success != 2 || mvRes.Failed != 0 {
+		t.Fatalf("unexpected move result: %+v", mvRes)
+	}
+}

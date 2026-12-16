@@ -129,10 +129,10 @@ export const api = {
   presignURL: (a: Account, bucket: string, key: string, minutes: number) =>
     App.PresignURL(a, bucket, key, minutes),
   deleteObject: (a: Account, bucket: string, key: string) => App.DeleteObject(a, bucket, key),
-  copyObjects: (a: Account, bucket: string, keys: string[], dstPrefix: string) =>
-    App.CopyObjects(a, bucket, keys, dstPrefix),
-  moveObjects: (a: Account, bucket: string, keys: string[], dstPrefix: string) =>
-    App.MoveObjects(a, bucket, keys, dstPrefix),
+  copyObjects: (a: Account, bucket: string, items: TransferItem[], dstPrefix: string) =>
+    App.CopyObjects(a, bucket, items, dstPrefix),
+  moveObjects: (a: Account, bucket: string, items: TransferItem[], dstPrefix: string) =>
+    App.MoveObjects(a, bucket, items, dstPrefix),
   createFolder: (a: Account, bucket: string, prefix: string, name: string) =>
     App.CreateFolder(a, bucket, prefix, name),
   pickDirectory: (title: string) => App.PickDirectory(title),

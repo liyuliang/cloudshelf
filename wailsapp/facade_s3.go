@@ -216,39 +216,29 @@ func (a *App) DownloadFile(acc AccountDTO, bucket, key, localPath string) error 
 	return awss3.DownloadFile(toAccount(acc), bucket, key, filepath.FromSlash(localPath), nil)
 }
 
-// CopyObjects 批量复制选中的 S3 对象到目标文件夹前缀 dstPrefix。
-func (a *App) CopyObjects(acc AccountDTO, bucket string, keys []string, dstPrefix string) (TransferResultDTO, error) {
-	return a.batchCopyOrMove(acc, bucket, keys, dstPrefix, false), nil
+// CopyObjects 批量复制选中的 S3 对象到目标文件夹前缀 dstPrefix，并通过传输进度条推送每个任务状态。
+func (a *App) CopyObjects(acc AccountDTO, bucket string, items []TransferItemDTO, dstPrefix string) (TransferResultDTO, error) {
+	return a.batchCopyOrMove(acc, bucket, items, dstPrefix, false), nil
 }
 
-// MoveObjects 批量移动选中的 S3 对象到目标文件夹前缀 dstPrefix。
-func (a *App) MoveObjects(acc AccountDTO, bucket string, keys []string, dstPrefix string) (TransferResultDTO, error) {
-	return a.batchCopyOrMove(acc, bucket, keys, dstPrefix, true), nil
+// MoveObjects 批量移动选中的 S3 对象到目标文件夹前缀 dstPrefix，并通过传输进度条推送每个任务状态。
+func (a *App) MoveObjects(acc AccountDTO, bucket string, items []TransferItemDTO, dstPrefix string) (TransferResultDTO, error) {
+	return a.batchCopyOrMove(acc, bucket, items, dstPrefix, true), nil
 }
 
-func (a *App) batchCopyOrMove(acc AccountDTO, bucket string, keys []string, dstPrefix string, removeSrc bool) TransferResultDTO {
+func (a *App) batchCopyOrMove(acc AccountDTO, bucket string, items []TransferItemDTO, dstPrefix string, removeSrc bool) TransferResultDTO {
 	m := toAccount(acc)
 	cleanPrefix := strings.TrimLeft(dstPrefix, "/")
 	if cleanPrefix != "" && !strings.HasSuffix(cleanPrefix, "/") {
 		cleanPrefix += "/"
 	}
 
-	result := TransferResultDTO{Total: len(keys)}
-	errs := parallelRun(len(keys), maxConcurrent, func(i int) error {
-		srcKey := keys[i]
+	return a.runTransfers(items, func(ctx context.Context, it TransferItemDTO, _ func(int64, int64)) error {
+		srcKey := it.Key
 		dstKey := cleanPrefix + path.Base(srcKey)
 		if removeSrc {
-			return awss3.MoveObject(context.Background(), m, bucket, srcKey, dstKey)
+			return awss3.MoveObject(ctx, m, bucket, srcKey, dstKey)
 		}
-		return awss3.CopyObject(context.Background(), m, bucket, srcKey, dstKey)
+		return awss3.CopyObject(ctx, m, bucket, srcKey, dstKey)
 	})
-	for _, e := range errs {
-		if e != nil {
-			result.Failed++
-			result.Errors = append(result.Errors, e.Error())
-		} else {
-			result.Success++
-		}
-	}
-	return result
 }

@@ -35,6 +35,13 @@ const filteredItems = computed(() => {
   if (!lf) return props.tab.spItems
   return props.tab.spItems.filter((it) => it.Name.toLowerCase().includes(lf))
 })
+const selectableFiles = computed(() => filteredItems.value.filter((it) => !it.IsFolder))
+const allChecked = computed(
+  () => selectableFiles.value.length > 0 && selectableFiles.value.every((it) => !!checked.value[it.ID]),
+)
+const someChecked = computed(
+  () => !allChecked.value && selectableFiles.value.some((it) => !!checked.value[it.ID]),
+)
 
 watch(
   () => props.tab.driveID,
@@ -65,6 +72,18 @@ function select(it: SPItem) {
 
 function toggleCheck(it: SPItem) {
   checked.value[it.ID] = !checked.value[it.ID]
+}
+
+function toggleAll() {
+  if (allChecked.value) {
+    const next = { ...checked.value }
+    for (const it of selectableFiles.value) delete next[it.ID]
+    checked.value = next
+    return
+  }
+  const next = { ...checked.value }
+  for (const it of selectableFiles.value) next[it.ID] = true
+  checked.value = next
 }
 
 function open(it: SPItem) {
@@ -253,7 +272,19 @@ async function createFolder() {
 
     <div class="table-wrap">
       <div class="obj-grid-sp table-header">
-        <span>名称</span><span>大小</span><span>类型</span><span>创建时间</span><span>修改时间</span><span>修改者</span>
+        <span class="cell-main">
+          <input
+            class="row-check"
+            type="checkbox"
+            :checked="allChecked"
+            :indeterminate.prop="someChecked"
+            :disabled="selectableFiles.length === 0"
+            title="全选 / 取消全选"
+            @change="toggleAll"
+          />
+          <span>名称</span>
+        </span>
+        <span>大小</span><span>类型</span><span>创建时间</span><span>修改时间</span><span>修改者</span>
       </div>
       <div class="table-scroll">
         <div v-if="showBack" class="obj-grid-sp table-row back-row" @dblclick="goUp">
