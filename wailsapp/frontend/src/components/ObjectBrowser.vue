@@ -22,6 +22,7 @@ const lanShareDialog = ref(false)
 const folderDialog = ref(false)
 const folderName = ref('')
 const deleteStage = ref<0 | 1 | 2>(0)
+const deleteTargets = ref<S3Object[]>([])
 const busyText = ref('')
 const notice = ref('')
 const transferMode = ref<'copy' | 'move' | null>(null)
@@ -82,6 +83,8 @@ function select(o: S3Object) {
 
 function toggleCheck(o: S3Object) {
   checked.value[o.Key] = !checked.value[o.Key]
+  // 勾选即视为当前行，保证「Web URL / 删除」等按行操作有目标
+  selectedKey.value = o.Key
 }
 
 function toggleAll() {
@@ -126,20 +129,32 @@ function openPresign() {
 }
 
 function askDelete() {
+  // 优先删除已勾选的文件（支持多选）；未勾选时退回到当前选中的行（可删除文件夹）
+  const files = checkedFiles()
+  if (files.length > 0) {
+    deleteTargets.value = files
+    deleteStage.value = 1
+    return
+  }
   const o = selectedObj.value
-  if (!o) return notify('请先选择一个文件或文件夹')
+  if (!o) return notify('请先勾选要删除的文件，或点击文件行后再删除')
+  deleteTargets.value = [o]
   deleteStage.value = 1
 }
 
 async function confirmDelete() {
-  const o = selectedObj.value
-  if (!o) return
+  const targets = deleteTargets.value
+  if (targets.length === 0) return
   deleteStage.value = 0
-  busyText.value = '删除中…'
   try {
-    await api.deleteObject(props.tab.account, props.tab.bucket, o.Key)
+    for (const [i, o] of targets.entries()) {
+      busyText.value =
+        targets.length > 1 ? `删除中… (${i + 1}/${targets.length})` : '删除中…'
+      await api.deleteObject(props.tab.account, props.tab.bucket, o.Key)
+    }
+    deleteTargets.value = []
     await browser.navigate(props.tab, props.tab.prefix)
-    notify('已删除')
+    notify(targets.length > 1 ? `已删除 ${targets.length} 项` : '已删除')
   } catch (e) {
     props.tab.error = errText(e)
   } finally {
@@ -371,7 +386,9 @@ async function confirmMoveCopy() {
       <button class="btn" :disabled="!!busyText || !checkedCount" @click="openMoveCopy('move')">
         移动到…<span v-if="checkedCount"> ({{ checkedCount }})</span>
       </button>
-      <button class="btn btn-danger" :disabled="!!busyText" @click="askDelete">删除</button>
+      <button class="btn btn-danger" :disabled="!!busyText" @click="askDelete">
+        删除<span v-if="checkedCount"> ({{ checkedCount }})</span>
+      </button>
       <button class="btn" @click="openPresign">Web URL</button>
       <button class="btn" @click="folderDialog = true">新建文件夹</button>
       <button class="btn" @click="shareDialog = true">分享只读</button>
@@ -407,14 +424,18 @@ async function confirmMoveCopy() {
     </Modal>
 
     <Modal v-if="deleteStage === 1" title="确认删除" width="380px" @close="deleteStage = 0">
-      <p>确定删除「{{ selectedObj?.Name }}」吗？</p>
+      <p v-if="deleteTargets.length === 1">确定删除「{{ deleteTargets[0].Name }}」吗？</p>
+      <p v-else>确定删除选中的 {{ deleteTargets.length }} 个文件吗？</p>
       <div class="dialog-actions">
         <button class="btn" @click="deleteStage = 0">取消</button>
         <button class="btn btn-danger" @click="deleteStage = 2">继续</button>
       </div>
     </Modal>
     <Modal v-if="deleteStage === 2" title="再次确认" width="380px" @close="deleteStage = 0">
-      <p>此操作不可撤销，确定要删除「{{ selectedObj?.Name }}」吗？</p>
+      <p v-if="deleteTargets.length === 1">
+        此操作不可撤销，确定要删除「{{ deleteTargets[0].Name }}」吗？
+      </p>
+      <p v-else>此操作不可撤销，确定要删除这 {{ deleteTargets.length }} 个文件吗？</p>
       <div class="dialog-actions">
         <button class="btn" @click="deleteStage = 0">取消</button>
         <button class="btn btn-danger" @click="confirmDelete">确定删除</button>
