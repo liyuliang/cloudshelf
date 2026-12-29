@@ -67,7 +67,7 @@ func TestCompatSchema(t *testing.T) {
 	want := []string{
 		"id", "name", "endpoint", "region", "access_key_id", "secret_access_key",
 		"use_path_style", "provider", "tenant_id", "client_id", "client_secret", "site_url", "bucket",
-		"local_path",
+		"local_path", "oauth2_server_uri", "oauth2_scope",
 	}
 	if !reflect.DeepEqual(cols, want) {
 		t.Fatalf("accounts 列顺序变化 = %v，期望 %v", cols, want)
@@ -313,7 +313,8 @@ func TestCompatProxyConfig(t *testing.T) {
 func TestFacadeDTOConversion(t *testing.T) {
 	a := model.Account{ID: 7, Name: "n", Provider: "sharepoint", Endpoint: "e", Region: "r",
 		AccessKeyID: "AK", SecretAccessKey: "SK", Bucket: "my-bucket", UsePathStyle: true,
-		TenantID: "T", ClientID: "C", ClientSecret: "CS", SiteURL: "https://x"}
+		TenantID: "T", ClientID: "C", ClientSecret: "CS", SiteURL: "https://x",
+		OAuth2ServerURI: "https://sso/token", OAuth2Scope: "lakekeeper"}
 	back := accountToDTO(a).toModel()
 	if !reflect.DeepEqual(a, back) {
 		t.Fatalf("AccountDTO 往返丢字段:\n%+v\n%+v", a, back)

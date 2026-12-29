@@ -47,6 +47,7 @@ async function save() {
         <option value="s3">S3</option>
         <option value="sharepoint">SharePoint</option>
         <option value="rws">Rave (RWS)</option>
+        <option value="iceberg">Iceberg (Lakekeeper)</option>
       </select>
     </div>
 
@@ -96,6 +97,35 @@ async function save() {
         <label>Virtual Dir（可选）</label>
         <input v-model="form.SiteURL" class="input" placeholder="留空使用默认 RaveWebServices" />
       </div>
+    </template>
+
+    <template v-else-if="form.Provider === 'iceberg'">
+      <div class="form-row">
+        <label>Catalog Endpoint</label>
+        <input v-model="form.Endpoint" class="input" placeholder="如 https://lakekeeper.example.com/catalog" />
+      </div>
+      <div class="form-row">
+        <label>OAuth2 Server URI</label>
+        <input v-model="form.OAuth2ServerURI" class="input" placeholder="如 https://sso.example.com/api/login/oauth/access_token" />
+      </div>
+      <div class="form-row">
+        <label>Client ID</label>
+        <input v-model="form.ClientID" class="input" placeholder="OAuth2 Client ID" />
+      </div>
+      <div class="form-row">
+        <label>Client Secret</label>
+        <div class="input-secret">
+          <input v-model="form.ClientSecret" class="input" :type="visible.icebergSecret ? 'text' : 'password'" placeholder="OAuth2 Client Secret" />
+          <button type="button" class="btn-eye" :title="visible.icebergSecret ? '隐藏' : '显示'" @click="toggleVisible('icebergSecret')">{{ visible.icebergSecret ? '🙈' : '👁' }}</button>
+        </div>
+      </div>
+      <div class="form-row">
+        <label>Scope（可选）</label>
+        <input v-model="form.OAuth2Scope" class="input" placeholder="留空默认 lakekeeper" />
+      </div>
+      <p class="faint" style="font-size: 11px; margin: 4px 0 0">
+        保存后双击账号即可查看全部 warehouse / 数据集，并在内置 SQL 控制台查询数据。
+      </p>
     </template>
 
     <template v-else>

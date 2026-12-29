@@ -9,7 +9,7 @@ import {
   type RWSDataset, type RWSDatasetData, type ParquetColumnFilter,
 } from '../lib/api'
 
-export type ViewKind = 'buckets' | 'objects' | 'drives' | 'sp-objects' | 'rws-studies' | 'rws-detail' | 'parquet'
+export type ViewKind = 'buckets' | 'objects' | 'drives' | 'sp-objects' | 'rws-studies' | 'rws-detail' | 'parquet' | 'iceberg'
 
 export interface BrowserTab {
   id: string
@@ -112,12 +112,13 @@ export const useBrowser = defineStore('browser', () => {
     const isSP = acc.Provider === 'sharepoint'
     const isRWS = acc.Provider === 'rws'
     const isLocal = acc.Provider === 'local'
+    const isIceberg = acc.Provider === 'iceberg'
     return reactive({
       id: `tab-${acc.ID}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       key: `acc:${acc.ID}`,
       title: acc.Name,
       account: acc,
-      view: isLocal ? 'parquet' : isRWS ? 'rws-studies' : isSP ? 'drives' : 'buckets',
+      view: isLocal ? 'parquet' : isIceberg ? 'iceberg' : isRWS ? 'rws-studies' : isSP ? 'drives' : 'buckets',
       bucket: '',
       prefix: '',
       buckets: [],
@@ -181,6 +182,8 @@ export const useBrowser = defineStore('browser', () => {
   function loadAccountRoot(tab: BrowserTab) {
     if (tab.account.Provider === 'local') {
       void loadParquet(tab, 0)
+    } else if (tab.account.Provider === 'iceberg') {
+      // Iceberg 标签页由 IcebergBrowser 组件自行加载 warehouse / 数据集
     } else if (tab.account.Provider === 'sharepoint') {
       void loadDrives(tab)
     } else if (tab.account.Provider === 'rws') {

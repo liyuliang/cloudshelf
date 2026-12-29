@@ -8,6 +8,7 @@ import SharePointBrowser from './SharePointBrowser.vue'
 import RWSStudyList from './RWSStudyList.vue'
 import RWSStudyDetail from './RWSStudyDetail.vue'
 import ParquetView from './ParquetView.vue'
+import IcebergBrowser from './IcebergBrowser.vue'
 import PropertiesDialog from './dialogs/PropertiesDialog.vue'
 
 const browser = useBrowser()
@@ -128,6 +129,7 @@ function runItem(item: MenuItem) {
                 :class="{
                   sp: t.account.Provider === 'sharepoint',
                   rws: t.account.Provider === 'rws',
+                  iceberg: t.account.Provider === 'iceberg',
                   local: t.account.Provider === 'local',
                 }"
               ></span>
@@ -171,6 +173,11 @@ function runItem(item: MenuItem) {
               />
               <ParquetView
                 v-else-if="tabOf(pane)!.view === 'parquet'"
+                :key="tabOf(pane)!.id"
+                :tab="tabOf(pane)!"
+              />
+              <IcebergBrowser
+                v-else-if="tabOf(pane)!.view === 'iceberg'"
                 :key="tabOf(pane)!.id"
                 :tab="tabOf(pane)!"
               />

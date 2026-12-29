@@ -14,6 +14,8 @@ export namespace main {
 	    ClientID: string;
 	    ClientSecret: string;
 	    SiteURL: string;
+	    OAuth2ServerURI: string;
+	    OAuth2Scope: string;
 	    LocalPath: string;
 	
 	    static createFrom(source: any = {}) {
@@ -35,6 +37,8 @@ export namespace main {
 	        this.ClientID = source["ClientID"];
 	        this.ClientSecret = source["ClientSecret"];
 	        this.SiteURL = source["SiteURL"];
+	        this.OAuth2ServerURI = source["OAuth2ServerURI"];
+	        this.OAuth2Scope = source["OAuth2Scope"];
 	        this.LocalPath = source["LocalPath"];
 	    }
 	}
@@ -66,6 +70,138 @@ export namespace main {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.ID = source["ID"];
 	        this.Name = source["Name"];
+	    }
+	}
+	export class IcebergColumnDTO {
+	    ID: number;
+	    Name: string;
+	    Type: string;
+	    Required: boolean;
+	    Doc: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new IcebergColumnDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ID = source["ID"];
+	        this.Name = source["Name"];
+	        this.Type = source["Type"];
+	        this.Required = source["Required"];
+	        this.Doc = source["Doc"];
+	    }
+	}
+	export class IcebergNamespaceDTO {
+	    Parts: string[];
+	    Name: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new IcebergNamespaceDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Parts = source["Parts"];
+	        this.Name = source["Name"];
+	    }
+	}
+	export class IcebergQueryResultDTO {
+	    Columns: string[];
+	    Rows: string[][];
+	    RowCount: number;
+	    Truncated: boolean;
+	    ElapsedMs: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new IcebergQueryResultDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Columns = source["Columns"];
+	        this.Rows = source["Rows"];
+	        this.RowCount = source["RowCount"];
+	        this.Truncated = source["Truncated"];
+	        this.ElapsedMs = source["ElapsedMs"];
+	    }
+	}
+	export class IcebergTableDTO {
+	    Namespace: string[];
+	    NamespaceName: string;
+	    Name: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new IcebergTableDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Namespace = source["Namespace"];
+	        this.NamespaceName = source["NamespaceName"];
+	        this.Name = source["Name"];
+	    }
+	}
+	export class IcebergTableDetailDTO {
+	    NamespaceName: string;
+	    Name: string;
+	    Location: string;
+	    Columns: IcebergColumnDTO[];
+	
+	    static createFrom(source: any = {}) {
+	        return new IcebergTableDetailDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.NamespaceName = source["NamespaceName"];
+	        this.Name = source["Name"];
+	        this.Location = source["Location"];
+	        this.Columns = this.convertValues(source["Columns"], IcebergColumnDTO);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class IcebergWarehouseDTO {
+	    ID: string;
+	    Name: string;
+	    ProjectID: string;
+	    ProjectName: string;
+	    Key: string;
+	    Alias: string;
+	    StorageType: string;
+	    Status: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new IcebergWarehouseDTO(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ID = source["ID"];
+	        this.Name = source["Name"];
+	        this.ProjectID = source["ProjectID"];
+	        this.ProjectName = source["ProjectName"];
+	        this.Key = source["Key"];
+	        this.Alias = source["Alias"];
+	        this.StorageType = source["StorageType"];
+	        this.Status = source["Status"];
 	    }
 	}
 	export class LANShareDTO {

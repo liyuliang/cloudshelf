@@ -73,6 +73,17 @@
 | 36 | **关闭最小化到系统托盘** | 点关闭按钮不退出，窗口隐藏缩到托盘；Windows / macOS / Linux 三平台行为一致 |
 | 37 | **CLI 入口** | 纯 Go 命令行工具，无需 CGO，支持 list/add/del/test/buckets 命令 |
 
+### Iceberg / Lakekeeper
+
+在「新增账号」中选择 **Iceberg (Lakekeeper)**，填写 Catalog Endpoint、OAuth2 Server URI、Client ID、Client Secret（Scope 默认 `lakekeeper`，可留空），即可：
+
+- 自动列出当前 OAuth2 凭证可访问的全部项目与 warehouse
+- 浏览每个 warehouse 的 namespace、数据集（table）与字段定义
+- 预览数据（前 200 行）
+- 在「SQL 查询」中选择 warehouse 并执行 SQL（自动以安全别名附加该 warehouse）
+
+SQL 查询由本机 [DuckDB CLI](https://duckdb.org/docs/installation/) 执行：要求 `duckdb` 在 PATH 中（或设置环境变量 `CLOUDSHELF_DUCKDB` 指向可执行文件）；首次使用会自动下载 `iceberg`、`httpfs`、`avro` 扩展缓存到 `~/.cloudshelf/duckdb_ext`。
+
 ---
 
 ## 技术栈

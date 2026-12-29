@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"cloudshelf/internal/awss3"
+	"cloudshelf/internal/iceberg"
 	"cloudshelf/internal/model"
 	"cloudshelf/internal/rws"
 	"cloudshelf/internal/sharepoint"
@@ -27,6 +28,8 @@ type AccountDTO struct {
 	ClientID        string
 	ClientSecret    string
 	SiteURL         string
+	OAuth2ServerURI string
+	OAuth2Scope     string
 	LocalPath       string
 }
 
@@ -45,6 +48,8 @@ func accountToDTO(a model.Account) AccountDTO {
 		ClientID:        a.ClientID,
 		ClientSecret:    a.ClientSecret,
 		SiteURL:         a.SiteURL,
+		OAuth2ServerURI: a.OAuth2ServerURI,
+		OAuth2Scope:     a.OAuth2Scope,
 		LocalPath:       a.LocalPath,
 	}
 }
@@ -64,6 +69,8 @@ func (d AccountDTO) toModel() model.Account {
 		ClientID:        d.ClientID,
 		ClientSecret:    d.ClientSecret,
 		SiteURL:         d.SiteURL,
+		OAuth2ServerURI: d.OAuth2ServerURI,
+		OAuth2Scope:     d.OAuth2Scope,
 		LocalPath:       d.LocalPath,
 	}
 }
@@ -126,6 +133,9 @@ func (a *App) TestAccount(acc AccountDTO) error {
 	}
 	if m.IsRWS() {
 		return rws.TestConnection(&m)
+	}
+	if m.IsIceberg() {
+		return iceberg.TestConnection(&m)
 	}
 	return awss3.TestConnection(&m)
 }

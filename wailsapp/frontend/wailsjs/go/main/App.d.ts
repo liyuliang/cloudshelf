@@ -59,6 +59,18 @@ export function GetLANSharePort():Promise<number>;
 
 export function GetProxy():Promise<main.ProxyDTO>;
 
+export function IcebergGetTable(arg1:main.AccountDTO,arg2:string,arg3:Array<string>,arg4:string):Promise<main.IcebergTableDetailDTO>;
+
+export function IcebergListNamespaces(arg1:main.AccountDTO,arg2:string):Promise<Array<main.IcebergNamespaceDTO>>;
+
+export function IcebergListTables(arg1:main.AccountDTO,arg2:string,arg3:Array<string>):Promise<Array<main.IcebergTableDTO>>;
+
+export function IcebergListWarehouses(arg1:main.AccountDTO):Promise<Array<main.IcebergWarehouseDTO>>;
+
+export function IcebergPreviewTable(arg1:main.AccountDTO,arg2:string,arg3:Array<string>,arg4:string,arg5:number):Promise<main.IcebergQueryResultDTO>;
+
+export function IcebergRunSQL(arg1:main.AccountDTO,arg2:string,arg3:string,arg4:number):Promise<main.IcebergQueryResultDTO>;
+
 export function ImportAccounts(arg1:string,arg2:string):Promise<number>;
 
 export function IsInitialized():Promise<boolean>;

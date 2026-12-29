@@ -114,6 +114,30 @@ export function GetProxy() {
   return window['go']['main']['App']['GetProxy']();
 }
 
+export function IcebergGetTable(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['IcebergGetTable'](arg1, arg2, arg3, arg4);
+}
+
+export function IcebergListNamespaces(arg1, arg2) {
+  return window['go']['main']['App']['IcebergListNamespaces'](arg1, arg2);
+}
+
+export function IcebergListTables(arg1, arg2, arg3) {
+  return window['go']['main']['App']['IcebergListTables'](arg1, arg2, arg3);
+}
+
+export function IcebergListWarehouses(arg1) {
+  return window['go']['main']['App']['IcebergListWarehouses'](arg1);
+}
+
+export function IcebergPreviewTable(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['App']['IcebergPreviewTable'](arg1, arg2, arg3, arg4, arg5);
+}
+
+export function IcebergRunSQL(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['IcebergRunSQL'](arg1, arg2, arg3, arg4);
+}
+
 export function ImportAccounts(arg1, arg2) {
   return window['go']['main']['App']['ImportAccounts'](arg1, arg2);
 }

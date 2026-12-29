@@ -23,10 +23,11 @@ interface ProviderGroup {
 
 const groups = computed<ProviderGroup[]>(() => {
   const s3List = session.accounts.filter(
-    a => a.Provider !== 'sharepoint' && a.Provider !== 'rws' && a.Provider !== 'local',
+    a => a.Provider !== 'sharepoint' && a.Provider !== 'rws' && a.Provider !== 'local' && a.Provider !== 'iceberg',
   )
   const spList = session.accounts.filter(a => a.Provider === 'sharepoint')
   const rwsList = session.accounts.filter(a => a.Provider === 'rws')
+  const icebergList = session.accounts.filter(a => a.Provider === 'iceberg')
   const localList = session.accounts.filter(a => a.Provider === 'local')
   const result: ProviderGroup[] = []
   if (s3List.length > 0) {
@@ -37,6 +38,9 @@ const groups = computed<ProviderGroup[]>(() => {
   }
   if (rwsList.length > 0) {
     result.push({ key: 'rws', label: 'Rave (RWS)', accounts: rwsList })
+  }
+  if (icebergList.length > 0) {
+    result.push({ key: 'iceberg', label: 'Iceberg', accounts: icebergList })
   }
   if (localList.length > 0) {
     result.push({ key: 'local', label: 'local', accounts: localList })
@@ -90,7 +94,7 @@ function fire(name: string, acc: Account | null) {
             <span class="group-arrow" :class="{ open: !isCollapsed(g.key) }">▶</span>
             <span
               class="group-dot"
-              :class="{ sp: g.key === 'sharepoint', rws: g.key === 'rws', local: g.key === 'local' }"
+              :class="{ sp: g.key === 'sharepoint', rws: g.key === 'rws', iceberg: g.key === 'iceberg', local: g.key === 'local' }"
             ></span>
             <span class="group-label">{{ g.label }}</span>
             <span class="badge">{{ g.accounts.length }}</span>
@@ -110,6 +114,7 @@ function fire(name: string, acc: Account | null) {
                 :class="{
                   sp: acc.Provider === 'sharepoint',
                   rws: acc.Provider === 'rws',
+                  iceberg: acc.Provider === 'iceberg',
                   local: acc.Provider === 'local',
                 }"
               ></span>

@@ -147,6 +147,8 @@ func openDB() (*sql.DB, error) {
 		`ALTER TABLE accounts ADD COLUMN site_url TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE accounts ADD COLUMN bucket TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE accounts ADD COLUMN local_path TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE accounts ADD COLUMN oauth2_server_uri TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE accounts ADD COLUMN oauth2_scope TEXT NOT NULL DEFAULT ''`,
 	} {
 		db.Exec(stmt)
 	}
@@ -247,9 +249,9 @@ func (s *Store) AddAccount(a *model.Account) error {
 		}
 	}
 	res, err := s.db.Exec(
-		`INSERT INTO accounts (name, provider, endpoint, region, access_key_id, secret_access_key, use_path_style, tenant_id, client_id, client_secret, site_url, bucket, local_path) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		`INSERT INTO accounts (name, provider, endpoint, region, access_key_id, secret_access_key, use_path_style, tenant_id, client_id, client_secret, site_url, bucket, local_path, oauth2_server_uri, oauth2_scope) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		a.Name, provider, a.Endpoint, a.Region, a.AccessKeyID, enc, boolToInt(a.UsePathStyle),
-		a.TenantID, a.ClientID, encCS, a.SiteURL, a.Bucket, a.LocalPath,
+		a.TenantID, a.ClientID, encCS, a.SiteURL, a.Bucket, a.LocalPath, a.OAuth2ServerURI, a.OAuth2Scope,
 	)
 	if err != nil {
 		return err
@@ -260,7 +262,7 @@ func (s *Store) AddAccount(a *model.Account) error {
 }
 
 func (s *Store) ListAccounts() ([]model.Account, error) {
-	rows, err := s.db.Query(`SELECT id, name, provider, endpoint, region, access_key_id, secret_access_key, use_path_style, tenant_id, client_id, client_secret, site_url, bucket, local_path FROM accounts ORDER BY id`)
+	rows, err := s.db.Query(`SELECT id, name, provider, endpoint, region, access_key_id, secret_access_key, use_path_style, tenant_id, client_id, client_secret, site_url, bucket, local_path, oauth2_server_uri, oauth2_scope FROM accounts ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -269,7 +271,7 @@ func (s *Store) ListAccounts() ([]model.Account, error) {
 	for rows.Next() {
 		var a model.Account
 		var pathStyle int
-		if err := rows.Scan(&a.ID, &a.Name, &a.Provider, &a.Endpoint, &a.Region, &a.AccessKeyID, &a.SecretAccessKey, &pathStyle, &a.TenantID, &a.ClientID, &a.ClientSecret, &a.SiteURL, &a.Bucket, &a.LocalPath); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.Provider, &a.Endpoint, &a.Region, &a.AccessKeyID, &a.SecretAccessKey, &pathStyle, &a.TenantID, &a.ClientID, &a.ClientSecret, &a.SiteURL, &a.Bucket, &a.LocalPath, &a.OAuth2ServerURI, &a.OAuth2Scope); err != nil {
 			return nil, err
 		}
 		a.UsePathStyle = pathStyle != 0
@@ -345,9 +347,9 @@ func (s *Store) UpdateAccount(a *model.Account) error {
 		}
 	}
 	_, err = s.db.Exec(
-		`UPDATE accounts SET name=?, provider=?, endpoint=?, region=?, access_key_id=?, secret_access_key=?, use_path_style=?, tenant_id=?, client_id=?, client_secret=?, site_url=?, bucket=?, local_path=? WHERE id=?`,
+		`UPDATE accounts SET name=?, provider=?, endpoint=?, region=?, access_key_id=?, secret_access_key=?, use_path_style=?, tenant_id=?, client_id=?, client_secret=?, site_url=?, bucket=?, local_path=?, oauth2_server_uri=?, oauth2_scope=? WHERE id=?`,
 		a.Name, provider, a.Endpoint, a.Region, a.AccessKeyID, enc, boolToInt(a.UsePathStyle),
-		a.TenantID, a.ClientID, encCS, a.SiteURL, a.Bucket, a.LocalPath, a.ID,
+		a.TenantID, a.ClientID, encCS, a.SiteURL, a.Bucket, a.LocalPath, a.OAuth2ServerURI, a.OAuth2Scope, a.ID,
 	)
 	return err
 }
@@ -462,6 +464,8 @@ type exportAccount struct {
 	ClientID        string `json:"client_id,omitempty"`
 	ClientSecret    string `json:"client_secret,omitempty"`
 	SiteURL         string `json:"site_url,omitempty"`
+	OAuth2ServerURI string `json:"oauth2_server_uri,omitempty"`
+	OAuth2Scope     string `json:"oauth2_scope,omitempty"`
 }
 
 // exportFile 是自包含的加密导出文件格式：记录 KDF 参数、salt 与 AES-256-GCM 载荷。
@@ -507,6 +511,8 @@ func (s *Store) ExportAccounts(password string) ([]byte, error) {
 			ClientID:        a.ClientID,
 			ClientSecret:    a.ClientSecret,
 			SiteURL:         a.SiteURL,
+			OAuth2ServerURI: a.OAuth2ServerURI,
+			OAuth2Scope:     a.OAuth2Scope,
 		})
 	}
 	plain, err := json.Marshal(dtos)
@@ -574,6 +580,8 @@ func (s *Store) ImportAccounts(password string, data []byte) (int, error) {
 			ClientID:        d.ClientID,
 			ClientSecret:    d.ClientSecret,
 			SiteURL:         d.SiteURL,
+			OAuth2ServerURI: d.OAuth2ServerURI,
+			OAuth2Scope:     d.OAuth2Scope,
 		}
 		if err := s.AddAccount(a); err != nil {
 			return count, err

@@ -21,6 +21,12 @@ export type RWSSubject = main.RWSSubjectDTO
 export type RWSSite = main.RWSSiteDTO
 export type RWSDataset = main.RWSDatasetDTO
 export type RWSDatasetData = main.RWSDatasetDataDTO
+export type IcebergWarehouse = main.IcebergWarehouseDTO
+export type IcebergNamespace = main.IcebergNamespaceDTO
+export type IcebergTable = main.IcebergTableDTO
+export type IcebergTableDetail = main.IcebergTableDetailDTO
+export type IcebergColumn = main.IcebergColumnDTO
+export type IcebergQueryResult = main.IcebergQueryResultDTO
 export type ParquetData = main.ParquetDataDTO
 export type ParquetColumnFilter = parquetview.ColumnFilter
 export type ParquetDistinctResult = parquetview.DistinctResult
@@ -68,6 +74,8 @@ export function emptyAccount(): Account {
     ClientID: '',
     ClientSecret: '',
     SiteURL: '',
+    OAuth2ServerURI: '',
+    OAuth2Scope: '',
     LocalPath: '',
   }
 }
@@ -182,6 +190,20 @@ export const api = {
     App.RWSGetDatasetCSV(a, studyOID, typ, dataset),
   rwsProbeDatasetTypes: (a: Account, studyOID: string, datasets: string[]) =>
     App.RWSProbeDatasetTypes(a, studyOID, datasets),
+
+  // Iceberg / Lakekeeper
+  icebergListWarehouses: (a: Account) => App.IcebergListWarehouses(a),
+  icebergListNamespaces: (a: Account, warehouseKey: string) =>
+    App.IcebergListNamespaces(a, warehouseKey),
+  icebergListTables: (a: Account, warehouseKey: string, namespace: string[]) =>
+    App.IcebergListTables(a, warehouseKey, namespace),
+  icebergGetTable: (a: Account, warehouseKey: string, namespace: string[], table: string) =>
+    App.IcebergGetTable(a, warehouseKey, namespace, table),
+  icebergPreviewTable: (
+    a: Account, warehouseKey: string, namespace: string[], table: string, limit: number,
+  ) => App.IcebergPreviewTable(a, warehouseKey, namespace, table, limit),
+  icebergRunSQL: (a: Account, warehouseKey: string, sql: string, limit: number) =>
+    App.IcebergRunSQL(a, warehouseKey, sql, limit),
 
   // 局域网分享
   createLANShare: (a: Account, bucket: string, prefix: string, name: string, hours: number) =>
