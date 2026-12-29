@@ -41,14 +41,14 @@ import (
 // ShareEntry represents one active LAN share.
 type ShareEntry struct {
 	Token     string    `json:"token"`
-	Name      string    `json:"name"`      // human-friendly label
-	Provider  string    `json:"provider"`  // "s3", "sharepoint", or "rws"
-	Bucket    string    `json:"bucket"`    // S3: bucket; SP: driveName; RWS: studyName/studyOID
-	Prefix    string    `json:"prefix"`    // S3: prefix; SP: itemPath; RWS: subpath
+	Name      string    `json:"name"`               // human-friendly label
+	Provider  string    `json:"provider"`           // "s3", "sharepoint", or "rws"
+	Bucket    string    `json:"bucket"`             // S3: bucket; SP: driveName; RWS: studyName/studyOID
+	Prefix    string    `json:"prefix"`             // S3: prefix; SP: itemPath; RWS: subpath
 	DriveID   string    `json:"driveId,omitempty"`  // SharePoint: drive ID
 	StudyOID  string    `json:"studyOid,omitempty"` // RWS: study OID
-	URL       string    `json:"url"`       // full URL for the first LAN IP
-	URLs      []string  `json:"urls"`      // URLs for all detected LAN IPs
+	URL       string    `json:"url"`                // full URL for the first LAN IP
+	URLs      []string  `json:"urls"`               // URLs for all detected LAN IPs
 	CreatedAt time.Time `json:"createdAt"`
 	ExpiresAt time.Time `json:"expiresAt"`
 	account   *model.Account
@@ -67,11 +67,12 @@ type crumb struct {
 
 // item is a file or folder row in HTML directory listing.
 type item struct {
-	Name  string
-	IsDir bool
-	Size  int64
-	Time  string
-	Href  string
+	Name         string
+	IsDir        bool
+	Size         int64
+	Time         string
+	Href         string
+	DownloadHref string
 }
 
 // Server is the embedded HTTP file server for LAN sharing.
@@ -287,6 +288,24 @@ func (s *Server) handleShare(w http.ResponseWriter, r *http.Request) {
 
 // ---- S3 Provider ----
 
+// s3PresignTTL 是局域网分享中 S3 下载按钮预签名 URL 的有效期。
+const s3PresignTTL = 5 * time.Minute
+
+// presignS3Get 为 S3 对象生成预签名 GET URL，浏览器可直连 S3 下载。
+func presignS3Get(client *s3.Client, bucket, key string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	ps := s3.NewPresignClient(client)
+	req, err := ps.PresignGetObject(ctx, &s3.GetObjectInput{
+		Bucket: &bucket,
+		Key:    &key,
+	}, s3.WithPresignExpires(s3PresignTTL))
+	if err != nil {
+		return "", err
+	}
+	return req.URL, nil
+}
+
 func (s *Server) handleS3(w http.ResponseWriter, r *http.Request, entry *ShareEntry, token, subPath string) {
 	fullPrefix := entry.Prefix + subPath
 
@@ -379,12 +398,17 @@ func (s *Server) serveDirectory(w http.ResponseWriter, r *http.Request, entry *S
 		if obj.LastModified != nil {
 			t = obj.LastModified.Local().Format("2006-01-02 15:04")
 		}
+		dlHref, err := presignS3Get(client, entry.Bucket, k)
+		if err != nil {
+			dlHref = ""
+		}
 		items = append(items, item{
-			Name:  name,
-			IsDir: false,
-			Size:  aws.ToInt64(obj.Size),
-			Time:  t,
-			Href:  "/s/" + token + "/" + strings.TrimPrefix(k, entry.Prefix),
+			Name:         name,
+			IsDir:        false,
+			Size:         aws.ToInt64(obj.Size),
+			Time:         t,
+			Href:         "/s/" + token + "/" + strings.TrimPrefix(k, entry.Prefix),
+			DownloadHref: dlHref,
 		})
 	}
 
@@ -1012,7 +1036,7 @@ a.file-link:hover{color:#7aa0ff}
       <td><a class="file-link" href="{{.Href}}"><span class="icon">{{if .IsDir}}📁{{else}}📄{{end}}</span>{{.Name}}</a></td>
       <td class="size">{{if .IsDir}}&mdash;{{else if .Size}}{{formatSize .Size}}{{else}}&mdash;{{end}}</td>
       <td class="time">{{if .Time}}{{.Time}}{{else}}&mdash;{{end}}</td>
-      <td>{{if not .IsDir}}<a class="dl-btn" href="{{.Href}}" download>下载</a>{{end}}</td>
+      <td>{{if not .IsDir}}{{if .DownloadHref}}<a class="dl-btn" href="{{.DownloadHref}}" download>下载</a>{{else}}<a class="dl-btn" href="{{.Href}}" download>下载</a>{{end}}{{end}}</td>
     </tr>
     {{end}}
     </tbody>
