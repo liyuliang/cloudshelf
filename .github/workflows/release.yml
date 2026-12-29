@@ -44,7 +44,8 @@ jobs:
             platform: windows
             wails_platform: windows/amd64
             wails_tags: ""
-          - os: macos-latest
+          # Use the Intel macOS runner pool to avoid arm64 capacity contention
+          - os: macos-15-intel
             platform: macos
             wails_platform: darwin/universal
             wails_tags: ""
