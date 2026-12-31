@@ -117,7 +117,7 @@ function resetAppState() {
 onMounted(() => {
   void session.init()
   OnFileDrop((_x, _y, paths) => {
-    void openLocalParquetPaths(paths)
+    void openLocalFilePaths(paths)
   }, false)
   offUpdateAvailable = EventsOn('update:available', (info: ReleaseInfo) => {
     updateInfo.value = info
@@ -191,8 +191,8 @@ async function handleMenu(name: string) {
     case 'load-share':
       void loadShareFromMenu()
       break
-    case 'open-local-parquet':
-      void openLocalParquetFromMenu()
+    case 'open-local-file':
+      void openLocalFileFromMenu()
       break
     case 'remove-local':
       askRemoveLocal()
@@ -243,22 +243,22 @@ async function loadShareFromMenu() {
   }
 }
 
-// ---- 本地 Parquet 预览 ----
+// ---- 本地文件（Parquet/CSV 预览、Markdown 编辑）----
 
-async function openLocalParquetPaths(paths: string[]) {
+async function openLocalFilePaths(paths: string[]) {
   if (!session.unlocked) {
     notify('请先解锁账号库再打开本地文件')
     return
   }
-  const localFiles = paths.filter((p) => /\.(parquet|csv)$/i.test(p))
+  const localFiles = paths.filter((p) => /\.(parquet|csv|md|markdown)$/i.test(p))
   if (localFiles.length === 0) {
-    if (paths.length) notify('仅支持拖入 .parquet 或 .csv 文件')
+    if (paths.length) notify('仅支持拖入 .parquet / .csv / .md / .markdown 文件')
     return
   }
   let last: Account | null = null
   for (const p of localFiles) {
     try {
-      last = await api.openLocalParquet(p)
+      last = await api.openLocalFile(p)
     } catch (e) {
       notify('打开失败：' + errText(e))
     }
@@ -276,11 +276,15 @@ async function openLocalParquetPaths(paths: string[]) {
   notify(localFiles.length > 1 ? `已打开 ${localFiles.length} 个本地文件` : `已打开 ${acc.Name}`)
 }
 
-async function openLocalParquetFromMenu() {
+async function openLocalFileFromMenu() {
   try {
-    const path = await api.pickFile('选择本地 Parquet 或 CSV 文件')
+    const path = await api.pickFileFiltered(
+      '选择本地文件 (Parquet / CSV / Markdown)',
+      '支持的文件 (*.parquet;*.csv;*.md;*.markdown)',
+      '*.parquet;*.csv;*.md;*.markdown',
+    )
     if (!path) return
-    await openLocalParquetPaths([path])
+    await openLocalFilePaths([path])
   } catch (e) {
     notify(errText(e))
   }
@@ -296,7 +300,7 @@ function askRemoveLocal() {
     yes: async () => {
       confirmState.value = null
       try {
-        await api.removeLocalParquet(acc.ID)
+        await api.removeLocalFile(acc.ID)
         browser.closeAccount(acc.ID)
         await session.reloadAccounts()
         selected.value = null
@@ -384,7 +388,12 @@ async function onRelock() {
   <div class="shell">
     <MenuBar v-if="session.unlocked" @action="handleMenu" />
 
-    <UnlockGate v-if="!session.unlocked" @open-proxy="dialog = 'proxy'" @share-loaded="onShareLoaded" />
+    <UnlockGate
+      v-if="!session.unlocked"
+      @open-proxy="dialog = 'proxy'"
+      @check-update="checkUpdateManual"
+      @share-loaded="onShareLoaded"
+    />
 
     <div v-else class="body-row">
       <AccountList

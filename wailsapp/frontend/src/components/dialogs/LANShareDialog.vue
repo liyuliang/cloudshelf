@@ -106,7 +106,7 @@ async function create() {
     // Auto-copy first URL
     if (share.url) {
       await api.copyToClipboard(share.url)
-      emit('notify', `分享链接已复制到剪贴板`)
+      emit('notify', '链接已复制')
     }
   } catch (e) {
     error.value = errText(e)
@@ -137,12 +137,12 @@ async function copyURL(url: string) {
 <template>
   <Modal title="局域网分享" width="560px" @close="emit('close')">
     <!-- Tab switcher -->
-    <div class="lan-tabs">
+      <div class="lan-tabs">
       <button class="lan-tab" :class="{ active: tab === 'create' }" @click="tab = 'create'">
-        创建分享
+        创建
       </button>
       <button class="lan-tab" :class="{ active: tab === 'manage' }" @click="tab = 'manage'">
-        管理分享
+        管理
         <span v-if="shares.length" class="badge badge-accent">{{ shares.length }}</span>
       </button>
     </div>
@@ -188,16 +188,16 @@ async function copyURL(url: string) {
 
       <div class="form-row">
         <label>分享名称</label>
-        <input v-model="name" class="input" placeholder="给分享起个名字" />
+        <input v-model="name" class="input" placeholder="分享名称" />
       </div>
       <div class="form-row">
         <label>有效期（小时）</label>
         <input v-model.number="hours" class="input" type="number" min="1" max="168" />
-        <span class="hint faint">默认 4 小时，最长 168 小时（7 天）</span>
+        <span class="hint faint">默认 4 小时，最长 7 天</span>
       </div>
 
       <div class="lan-firewall-hint">
-        ⚠ 提示：首次使用局域网分享时，系统可能弹出防火墙对话框，请选择「允许」以便同局域网设备访问。
+        ⚠ 首次使用时请在系统防火墙中允许访问。
       </div>
 
       <p v-if="error" class="error-text">{{ error }}</p>
@@ -211,9 +211,7 @@ async function copyURL(url: string) {
 
     <!-- Manage tab -->
     <div v-if="tab === 'manage'" class="lan-manage">
-      <div v-if="shares.length === 0" class="empty-hint faint">
-        暂无活跃的局域网分享
-      </div>
+      <div v-if="shares.length === 0" class="empty-hint faint">暂无分享</div>
       <div v-for="s in shares" :key="s.token" class="lan-share-card">
         <div class="lan-share-head">
           <span class="lan-share-name">{{ s.name }}</span>
@@ -231,11 +229,11 @@ async function copyURL(url: string) {
         <div class="lan-share-urls">
           <div v-for="url in s.urls" :key="url" class="lan-url-row">
             <code class="lan-url-text">{{ url }}</code>
-            <button class="btn btn-ghost lan-copy-btn" @click="copyURL(url)" title="复制链接">📋</button>
+            <button class="btn btn-ghost lan-copy-btn" @click="copyURL(url)" title="复制链接">复制</button>
           </div>
         </div>
         <div class="lan-share-actions">
-          <button class="btn btn-danger btn-sm" @click="remove(s.token)">停止分享</button>
+          <button class="btn btn-danger btn-sm" @click="remove(s.token)">停止</button>
         </div>
       </div>
 

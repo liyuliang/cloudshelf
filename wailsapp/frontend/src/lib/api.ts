@@ -99,6 +99,8 @@ export const api = {
   importAccounts: (pw: string, b64: string) => App.ImportAccounts(pw, b64),
   pickSaveFile: (title: string, name: string) => App.PickSaveFile(title, name),
   pickFile: (title: string) => App.PickFile(title),
+  pickFileFiltered: (title: string, filterName: string, pattern: string) =>
+    App.PickFileFiltered(title, filterName, pattern),
   readFileB64: (p: string) => App.ReadFileB64(p),
   writeFileB64: (p: string, b64: string) => App.WriteFileB64(p, b64),
   copyText: (t: string) => App.CopyText(t),
@@ -110,9 +112,11 @@ export const api = {
   deleteAccount: (id: number) => App.DeleteAccount(id),
   testAccount: (a: Account) => App.TestAccount(a),
 
-  // 本地 Parquet 预览（内存账号，不写入账号库）
-  openLocalParquet: (path: string) => App.OpenLocalParquet(path),
-  removeLocalParquet: (id: number) => App.RemoveLocalParquet(id),
+  // 本地文件（Parquet/CSV 预览、Markdown 编辑）
+  openLocalFile: (path: string) => App.OpenLocalFile(path),
+  removeLocalFile: (id: number) => App.RemoveLocalFile(id),
+  readLocalText: (a: Account) => App.ReadLocalText(a),
+  writeLocalText: (a: Account, content: string) => App.WriteLocalText(a, content),
   readParquet: (a: Account, offset: number, limit: number) =>
     App.ReadParquet(a, offset, limit),
   queryParquet: (a: Account, offset: number, limit: number, filters: ParquetColumnFilter[]) =>

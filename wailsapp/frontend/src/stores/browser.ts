@@ -9,7 +9,7 @@ import {
   type RWSDataset, type RWSDatasetData, type ParquetColumnFilter,
 } from '../lib/api'
 
-export type ViewKind = 'buckets' | 'objects' | 'drives' | 'sp-objects' | 'rws-studies' | 'rws-detail' | 'parquet' | 'iceberg'
+export type ViewKind = 'buckets' | 'objects' | 'drives' | 'sp-objects' | 'rws-studies' | 'rws-detail' | 'parquet' | 'markdown' | 'iceberg'
 
 export interface BrowserTab {
   id: string
@@ -56,6 +56,12 @@ export interface BrowserTab {
   parquetOffset: number
   parquetLimit: number
   parquetFilters: ParquetColumnFilter[]
+  // 本地 Markdown 编辑
+  mdContent: string
+  mdDirty: boolean
+  mdSaving: boolean
+  mdError: string
+  mdLastSaved: number
 }
 
 
@@ -113,12 +119,15 @@ export const useBrowser = defineStore('browser', () => {
     const isRWS = acc.Provider === 'rws'
     const isLocal = acc.Provider === 'local'
     const isIceberg = acc.Provider === 'iceberg'
+    const isMarkdown = isLocal && /\.(md|markdown)$/i.test(acc.LocalPath || '')
     return reactive({
       id: `tab-${acc.ID}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       key: `acc:${acc.ID}`,
       title: acc.Name,
       account: acc,
-      view: isLocal ? 'parquet' : isIceberg ? 'iceberg' : isRWS ? 'rws-studies' : isSP ? 'drives' : 'buckets',
+      view: isLocal
+        ? (isMarkdown ? 'markdown' : 'parquet')
+        : isIceberg ? 'iceberg' : isRWS ? 'rws-studies' : isSP ? 'drives' : 'buckets',
       bucket: '',
       prefix: '',
       buckets: [],
@@ -154,6 +163,12 @@ export const useBrowser = defineStore('browser', () => {
       parquetOffset: 0,
       parquetLimit: 100,
       parquetFilters: [],
+      // 本地 Markdown
+      mdContent: '',
+      mdDirty: false,
+      mdSaving: false,
+      mdError: '',
+      mdLastSaved: 0,
     })
   }
 
@@ -181,7 +196,8 @@ export const useBrowser = defineStore('browser', () => {
 
   function loadAccountRoot(tab: BrowserTab) {
     if (tab.account.Provider === 'local') {
-      void loadParquet(tab, 0)
+      if (tab.view === 'markdown') void loadMarkdown(tab)
+      else void loadParquet(tab, 0)
     } else if (tab.account.Provider === 'iceberg') {
       // Iceberg 标签页由 IcebergBrowser 组件自行加载 warehouse / 数据集
     } else if (tab.account.Provider === 'sharepoint') {
@@ -450,6 +466,7 @@ export const useBrowser = defineStore('browser', () => {
     if (tab.view === 'rws-studies') return loadRWSStudies(tab)
     if (tab.view === 'rws-detail') return loadRWSStudyDetail(tab, tab.rwsStudyOID)
     if (tab.view === 'parquet') return loadParquet(tab, tab.parquetOffset)
+    if (tab.view === 'markdown') return loadMarkdown(tab, true)
     if (tab.searchActive && tab.searchKeyword) return doSearch(tab, tab.searchKeyword)
     return navigate(tab, tab.prefix)
   }
@@ -631,6 +648,41 @@ export const useBrowser = defineStore('browser', () => {
     }
   }
 
+  // ---- 本地 Markdown 编辑 ----
+
+  async function loadMarkdown(tab: BrowserTab, force = false) {
+    if (!force && tab.mdDirty) return
+    tab.view = 'markdown'
+    tab.loading = true
+    tab.error = ''
+    tab.mdError = ''
+    try {
+      tab.mdContent = await api.readLocalText(tab.account)
+      tab.mdDirty = false
+      tab.mdLastSaved = Date.now()
+    } catch (e) {
+      tab.mdContent = ''
+      tab.error = errText(e)
+    } finally {
+      tab.loading = false
+    }
+  }
+
+  async function saveMarkdown(tab: BrowserTab) {
+    if (tab.mdSaving || !tab.mdDirty) return
+    tab.mdSaving = true
+    tab.mdError = ''
+    try {
+      await api.writeLocalText(tab.account, tab.mdContent)
+      tab.mdDirty = false
+      tab.mdLastSaved = Date.now()
+    } catch (e) {
+      tab.mdError = errText(e)
+    } finally {
+      tab.mdSaving = false
+    }
+  }
+
   // ---- 本地 Parquet 预览 ----
 
   async function loadParquet(tab: BrowserTab, offset: number) {
@@ -698,5 +750,8 @@ export const useBrowser = defineStore('browser', () => {
     rwsGoBack,
     // 本地 Parquet
     loadParquet,
+    // 本地 Markdown
+    loadMarkdown,
+    saveMarkdown,
   }
 })

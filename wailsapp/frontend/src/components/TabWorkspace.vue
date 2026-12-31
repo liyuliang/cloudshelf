@@ -8,6 +8,7 @@ import SharePointBrowser from './SharePointBrowser.vue'
 import RWSStudyList from './RWSStudyList.vue'
 import RWSStudyDetail from './RWSStudyDetail.vue'
 import ParquetView from './ParquetView.vue'
+import MarkdownView from './MarkdownView.vue'
 import IcebergBrowser from './IcebergBrowser.vue'
 import PropertiesDialog from './dialogs/PropertiesDialog.vue'
 
@@ -173,6 +174,11 @@ function runItem(item: MenuItem) {
               />
               <ParquetView
                 v-else-if="tabOf(pane)!.view === 'parquet'"
+                :key="tabOf(pane)!.id"
+                :tab="tabOf(pane)!"
+              />
+              <MarkdownView
+                v-else-if="tabOf(pane)!.view === 'markdown'"
                 :key="tabOf(pane)!.id"
                 :tab="tabOf(pane)!"
               />

@@ -16,7 +16,7 @@ const searchText = ref('')
 const selectedKey = ref<string | null>(null)
 const checked = ref<Record<string, boolean>>({})
 const properties = ref<{ title: string; rows: [string, string][] } | null>(null)
-const presignTarget = ref<S3Object | null>(null)
+const presignTarget = ref<string[] | null>(null)
 const shareDialog = ref(false)
 const lanShareDialog = ref(false)
 const folderDialog = ref(false)
@@ -36,6 +36,15 @@ const selectedObj = computed(() => props.tab.objects.find((o) => o.Key === selec
 const crumbs = computed(() => breadcrumbs(props.tab.prefix))
 const checkedCount = computed(() => Object.values(checked.value).filter(Boolean).length)
 const selectableFiles = computed(() => props.tab.objects.filter((o) => !o.IsDir))
+const checkedFileList = computed(() => props.tab.objects.filter((o) => !o.IsDir && checked.value[o.Key]))
+const checkedSize = computed(() => checkedFileList.value.reduce((sum, o) => sum + (o.Size || 0), 0))
+const checkedPreview = computed(() =>
+  checkedFileList.value.slice(0, 6).map((o) => o.Name.split('/').pop() || o.Name),
+)
+const deleteSize = computed(() => deleteTargets.value.reduce((sum, o) => sum + (o.Size || 0), 0))
+const deletePreview = computed(() =>
+  deleteTargets.value.slice(0, 6).map((o) => o.Name.split('/').pop() || o.Name),
+)
 const allChecked = computed(
   () => selectableFiles.value.length > 0 && selectableFiles.value.every((o) => !!checked.value[o.Key]),
 )
@@ -97,6 +106,10 @@ function toggleAll() {
   checked.value = next
 }
 
+function clearChecked() {
+  checked.value = {}
+}
+
 function open(o: S3Object) {
   if (o.IsDir) void browser.navigate(props.tab, o.Key)
 }
@@ -123,9 +136,14 @@ function showProps(o: S3Object) {
 }
 
 function openPresign() {
+  const files = checkedFiles()
+  if (files.length > 0) {
+    presignTarget.value = files.map((o) => o.Key)
+    return
+  }
   const o = selectedObj.value
-  if (!o || o.IsDir) return notify('请先选择一个文件')
-  presignTarget.value = o
+  if (!o || o.IsDir) return notify('请先选择文件')
+  presignTarget.value = [o.Key]
 }
 
 function askDelete() {
@@ -209,10 +227,10 @@ async function upload() {
 
 async function download() {
   const files = props.tab.objects.filter((o) => !o.IsDir && checked.value[o.Key])
-  if (files.length === 0) return notify('请先勾选要下载的文件（行左侧复选框）')
-  const dir = await api.pickDirectory('选择下载到的目录')
+  if (files.length === 0) return notify('请先勾选文件')
+  const dir = await api.pickDirectory('选择下载目录')
   if (!dir) return
-  busyText.value = '下载中…'
+  busyText.value = files.length > 1 ? `下载中… (${files.length})` : '下载中…'
   const items: TransferItem[] = files.map((o) => {
     const name = o.Name.split('/').pop() || o.Name
     return { ID: makeTaskId(), Name: name, Key: o.Key, LocalPath: '' }
@@ -229,7 +247,7 @@ async function download() {
 }
 
 function checkedFiles(): S3Object[] {
-  return props.tab.objects.filter((o) => !o.IsDir && checked.value[o.Key])
+  return checkedFileList.value
 }
 
 async function browsePicker(prefix: string) {
@@ -248,7 +266,7 @@ async function browsePicker(prefix: string) {
 }
 
 function openMoveCopy(mode: 'copy' | 'move') {
-  if (checkedFiles().length === 0) return notify('请先勾选要操作的文件（行左侧复选框）')
+  if (checkedFiles().length === 0) return notify('请先勾选文件')
   transferMode.value = mode
   void browsePicker(props.tab.prefix)
 }
@@ -367,32 +385,65 @@ async function confirmMoveCopy() {
     </div>
 
     <div class="msg-area">
-      <p v-if="tab.error" class="error-text">⚠ 加载失败: {{ tab.error }}</p>
+      <p v-if="tab.error" class="error-text">⚠ {{ tab.error }}</p>
       <p v-if="tab.truncated" class="truncate-hint">
-        ⚠ 该目录条目超过 S3 单页上限（1000），仅显示第一页；请用上方搜索框按名称前缀查找其它文件。
+        ⚠ 超过单页 1000 项上限，仅显示第一页；请用搜索按前缀查找。
       </p>
       <p v-if="notice" class="success-text">{{ notice }}</p>
     </div>
 
+    <div v-if="checkedCount" class="selection-bar">
+      <span>已选 {{ checkedCount }} 个文件 · {{ humanSize(checkedSize) }}</span>
+      <span class="selection-names" :title="checkedPreview.join('、')">{{ checkedPreview.join('、') }}</span>
+      <button class="btn btn-ghost btn-sm" @click="clearChecked">取消选择</button>
+    </div>
+
     <div class="action-bar">
       <button class="btn" :disabled="tab.loading" @click="browser.refresh(tab)">刷新</button>
-      <button class="btn" :disabled="!!busyText" @click="upload">上传文件</button>
-      <button class="btn" :disabled="!!busyText" @click="download">
-        下载文件<span v-if="checkedCount"> ({{ checkedCount }})</span>
+      <button class="btn" :disabled="!!busyText" @click="upload">上传</button>
+      <button
+        class="btn"
+        :disabled="!!busyText || checkedCount === 0"
+        :title="checkedCount === 0 ? '请先勾选要下载的文件' : ''"
+        @click="download"
+      >
+        下载<span v-if="checkedCount"> ({{ checkedCount }})</span>
       </button>
-      <button class="btn" :disabled="!!busyText || !checkedCount" @click="openMoveCopy('copy')">
+      <button
+        class="btn"
+        :disabled="!!busyText || checkedCount === 0"
+        :title="checkedCount === 0 ? '请先勾选文件' : ''"
+        @click="openMoveCopy('copy')"
+      >
         复制到…<span v-if="checkedCount"> ({{ checkedCount }})</span>
       </button>
-      <button class="btn" :disabled="!!busyText || !checkedCount" @click="openMoveCopy('move')">
+      <button
+        class="btn"
+        :disabled="!!busyText || checkedCount === 0"
+        :title="checkedCount === 0 ? '请先勾选文件' : ''"
+        @click="openMoveCopy('move')"
+      >
         移动到…<span v-if="checkedCount"> ({{ checkedCount }})</span>
       </button>
-      <button class="btn btn-danger" :disabled="!!busyText" @click="askDelete">
+      <button
+        class="btn btn-danger"
+        :disabled="!!busyText || (checkedCount === 0 && !selectedObj)"
+        :title="checkedCount === 0 && !selectedObj ? '请先勾选文件或选中一行' : ''"
+        @click="askDelete"
+      >
         删除<span v-if="checkedCount"> ({{ checkedCount }})</span>
       </button>
-      <button class="btn" @click="openPresign">Web URL</button>
-      <button class="btn" @click="folderDialog = true">新建文件夹</button>
-      <button class="btn" @click="shareDialog = true">分享只读</button>
-      <button class="btn" @click="lanShareDialog = true">🌐 局域网分享</button>
+      <button
+        class="btn"
+        :disabled="!!busyText || (checkedCount === 0 && (!selectedObj || selectedObj.IsDir))"
+        :title="checkedCount === 0 && (!selectedObj || selectedObj.IsDir) ? '请先勾选文件或选中单个文件' : ''"
+        @click="openPresign"
+      >
+        Web URL<span v-if="checkedCount"> ({{ checkedCount }})</span>
+      </button>
+      <button class="btn" :disabled="!!busyText" @click="folderDialog = true">新建文件夹</button>
+      <button class="btn" :disabled="!!busyText" @click="shareDialog = true">只读分享</button>
+      <button class="btn" :disabled="!!busyText" @click="lanShareDialog = true">局域网分享</button>
       <div class="topbar-spacer"></div>
       <span v-if="busyText" class="busy-text">{{ busyText }}</span>
     </div>
@@ -405,10 +456,9 @@ async function confirmMoveCopy() {
     />
     <PresignDialog
       v-if="presignTarget"
-      :key="presignTarget.Key"
       :account="tab.account"
       :bucket="tab.bucket"
-      :objectKey="presignTarget.Key"
+      :object-keys="presignTarget"
       @close="presignTarget = null"
     />
 
@@ -423,22 +473,23 @@ async function confirmMoveCopy() {
       </div>
     </Modal>
 
-    <Modal v-if="deleteStage === 1" title="确认删除" width="380px" @close="deleteStage = 0">
-      <p v-if="deleteTargets.length === 1">确定删除「{{ deleteTargets[0].Name }}」吗？</p>
-      <p v-else>确定删除选中的 {{ deleteTargets.length }} 个文件吗？</p>
+    <Modal v-if="deleteStage === 1" title="删除确认" width="420px" @close="deleteStage = 0">
+      <p v-if="deleteTargets.length === 1">删除「{{ deleteTargets[0].Name }}」？</p>
+      <p v-else>删除已选 {{ deleteTargets.length }} 个文件（{{ humanSize(deleteSize) }}）？</p>
+      <div v-if="deleteTargets.length > 1" class="selection-preview">
+        <span v-for="n in deletePreview" :key="n">{{ n }}</span>
+        <span v-if="deleteTargets.length > deletePreview.length">等共 {{ deleteTargets.length }} 项</span>
+      </div>
       <div class="dialog-actions">
         <button class="btn" @click="deleteStage = 0">取消</button>
         <button class="btn btn-danger" @click="deleteStage = 2">继续</button>
       </div>
     </Modal>
     <Modal v-if="deleteStage === 2" title="再次确认" width="380px" @close="deleteStage = 0">
-      <p v-if="deleteTargets.length === 1">
-        此操作不可撤销，确定要删除「{{ deleteTargets[0].Name }}」吗？
-      </p>
-      <p v-else>此操作不可撤销，确定要删除这 {{ deleteTargets.length }} 个文件吗？</p>
+      <p>删除后不可恢复，确认继续？</p>
       <div class="dialog-actions">
         <button class="btn" @click="deleteStage = 0">取消</button>
-        <button class="btn btn-danger" @click="confirmDelete">确定删除</button>
+        <button class="btn btn-danger" @click="confirmDelete">确认删除</button>
       </div>
     </Modal>
 
@@ -460,13 +511,17 @@ async function confirmMoveCopy() {
 
     <Modal
       v-if="transferMode"
-      :title="transferMode === 'move' ? '移动文件到文件夹' : '复制文件到文件夹'"
+      :title="transferMode === 'move' ? '移动到' : '复制到'"
       width="440px"
       @close="transferMode = null"
     >
-      <p class="faint" style="margin: 0 0 8px">
-        已选择 {{ checkedCount }} 个文件，目标 Bucket：{{ tab.bucket }}
+      <p class="selection-summary">
+        已选 {{ checkedCount }} 个文件 · {{ humanSize(checkedSize) }} · Bucket：{{ tab.bucket }}
       </p>
+      <div class="selection-preview">
+        <span v-for="n in checkedPreview" :key="n">{{ n }}</span>
+        <span v-if="checkedCount > checkedPreview.length">等共 {{ checkedCount }} 项</span>
+      </div>
       <div class="form-row">
         <label>目标路径</label>
         <input

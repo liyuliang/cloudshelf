@@ -4,7 +4,7 @@ import { useSession } from '../stores/session'
 import { api, errText, type ShareSession } from '../lib/api'
 import Modal from './Modal.vue'
 
-const emit = defineEmits<{ 'open-proxy': []; 'share-loaded': [sess: ShareSession] }>()
+const emit = defineEmits<{ 'open-proxy': []; 'check-update': []; 'share-loaded': [sess: ShareSession] }>()
 const session = useSession()
 const pw = ref('')
 const localError = ref('')
@@ -97,16 +97,17 @@ async function submitSharePw() {
         {{ session.busy ? '解锁中…' : (session.initialized ? '解锁' : '设置并进入') }}
       </button>
       <div class="unlock-links">
-        <button class="btn btn-ghost" @click="emit('open-proxy')">代理设置</button>
+        <button class="btn btn-ghost" @click="emit('open-proxy')">代理</button>
+        <button class="btn btn-ghost" @click="emit('check-update')">检查更新</button>
         <button class="btn btn-ghost" :disabled="shareLoading" @click="loadShare">
-          {{ shareLoading ? '加载中…' : '加载分享配置' }}
+          {{ shareLoading ? '加载中…' : '加载分享' }}
         </button>
       </div>
       <p v-if="shareError" class="error-text" style="margin-top: 8px">{{ shareError }}</p>
     </div>
 
     <!-- 分享口令输入弹窗 -->
-    <Modal v-if="shareNeedPw" title="加载分享配置" width="360px" @close="shareNeedPw = false">
+    <Modal v-if="shareNeedPw" title="加载分享" width="360px" @close="shareNeedPw = false">
       <div class="form-row">
         <label>分享口令</label>
         <input v-model="sharePw" class="input" type="password" placeholder="分享口令" @keyup.enter="submitSharePw" />

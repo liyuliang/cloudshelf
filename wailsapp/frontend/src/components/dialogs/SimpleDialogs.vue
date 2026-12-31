@@ -98,9 +98,7 @@ async function run() {
         <label>当前位置</label>
         <div class="readonly-path mono">{{ curPath || '（读取中…）' }}</div>
       </div>
-      <p class="faint hint">
-        将把数据库移动到所选位置，之后需要重新输入主密码解锁。此操作会关闭当前账号库。
-      </p>
+      <p class="faint hint">移动后需重新输入主密码解锁。</p>
     </template>
 
     <template v-else>
@@ -109,7 +107,7 @@ async function run() {
         <input v-model="pw" class="input" type="password" placeholder="主密码" />
       </div>
       <p class="faint hint">
-        {{ kind === 'export' ? '导出文件使用 Argon2id + AES-256-GCM 加密。' : '选择此前导出的 .enc 文件，导入后账号列表会刷新。' }}
+        {{ kind === 'export' ? 'AES-256-GCM 加密导出。' : '导入后自动刷新账号列表。' }}
       </p>
     </template>
 

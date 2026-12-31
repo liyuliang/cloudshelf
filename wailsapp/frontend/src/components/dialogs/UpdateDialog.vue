@@ -62,7 +62,7 @@ async function openRelease() {
 <template>
   <Modal title="检查更新" width="480px" :show-close="!updating" @close="emit('close')">
     <div v-if="checking" class="update-box">
-      <p>正在检查 GitHub Release 最新版本…</p>
+      <p class="muted">正在检查更新…</p>
     </div>
 
     <div v-else-if="info" class="update-box">
@@ -72,16 +72,16 @@ async function openRelease() {
       </div>
 
       <p v-if="!info.latestVersion" class="muted">
-        仓库暂未发布正式 Release 版本。
+        暂无正式版本。
       </p>
       <p v-else-if="!info.hasUpdate && !info.isDev" class="success-text">
         当前已是最新版本。
       </p>
       <p v-else-if="info.isDev" class="muted">
-        当前为开发构建（{{ info.currentVersion }}），GitHub 最新正式版为 {{ info.latestVersion }}。
+        开发版本 {{ info.currentVersion }}，最新正式版 {{ info.latestVersion }}。
       </p>
       <p v-else class="highlight-text">
-        发现新版本 {{ info.latestVersion }}，建议更新！
+        发现新版本 {{ info.latestVersion }}。
       </p>
 
       <div v-if="info.releaseNotes" class="release-notes">
@@ -94,7 +94,7 @@ async function openRelease() {
           <div class="progress-fill" :style="{ width: `${progress.percent}%` }"></div>
         </div>
         <div class="progress-text">
-          正在下载更新包… {{ progress.percent }}%（{{ formatBytes(progress.done) }} / {{ formatBytes(progress.total) }}）
+          正在下载… {{ progress.percent }}%（{{ formatBytes(progress.done) }} / {{ formatBytes(progress.total) }}）
         </div>
       </div>
 
@@ -105,7 +105,7 @@ async function openRelease() {
           {{ info.hasUpdate ? '暂不更新' : '关闭' }}
         </button>
         <button v-if="info.htmlUrl" class="btn" :disabled="updating" @click="openRelease">
-          前往 GitHub 下载
+          前往下载
         </button>
         <button
           v-if="info.canSelfUpdate && (info.hasUpdate || info.isDev)"
@@ -113,7 +113,7 @@ async function openRelease() {
           :disabled="updating"
           @click="startUpdate"
         >
-          {{ updating ? '正在更新…' : '立即更新并重启' }}
+          {{ updating ? '更新中…' : '更新并重启' }}
         </button>
       </div>
     </div>

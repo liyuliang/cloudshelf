@@ -20,6 +20,7 @@ const lanShareDialog = ref(false)
 const folderDialog = ref(false)
 const folderName = ref('')
 const deleteStage = ref<0 | 1 | 2>(0)
+const deleteTargets = ref<SPItem[]>([])
 const busyText = ref('')
 const notice = ref('')
 let filterTimer: number | undefined
@@ -28,6 +29,15 @@ let noticeTimer: number | undefined
 const selectedItem = computed(() => props.tab.spItems.find((it) => it.ID === selectedId.value) ?? null)
 const crumbs = computed(() => spBreadcrumbs(props.tab.itemPath))
 const checkedCount = computed(() => Object.values(checked.value).filter(Boolean).length)
+const checkedItemList = computed(() =>
+  props.tab.spItems.filter((it) => !it.IsFolder && checked.value[it.ID]),
+)
+const checkedSize = computed(() => checkedItemList.value.reduce((sum, it) => sum + (it.Size || 0), 0))
+const checkedPreview = computed(() =>
+  checkedItemList.value.slice(0, 6).map((it) => it.Name),
+)
+const deleteSize = computed(() => deleteTargets.value.reduce((sum, it) => sum + (it.Size || 0), 0))
+const deletePreview = computed(() => deleteTargets.value.slice(0, 6).map((it) => it.Name))
 
 // 本地名称过滤（与旧版一致：输入关键字 → 切换行的显隐）
 const filteredItems = computed(() => {
@@ -72,6 +82,11 @@ function select(it: SPItem) {
 
 function toggleCheck(it: SPItem) {
   checked.value[it.ID] = !checked.value[it.ID]
+  selectedId.value = it.ID
+}
+
+function clearChecked() {
+  checked.value = {}
 }
 
 function toggleAll() {
@@ -174,11 +189,11 @@ async function upload() {
 }
 
 async function download() {
-  const files = props.tab.spItems.filter((it) => !it.IsFolder && checked.value[it.ID])
-  if (files.length === 0) return notify('请先勾选要下载的文件（行左侧复选框）')
-  const dir = await api.pickDirectory('选择下载到的目录')
+  const files = checkedItemList.value
+  if (files.length === 0) return notify('请先勾选文件')
+  const dir = await api.pickDirectory('选择下载目录')
   if (!dir) return
-  busyText.value = '下载中…'
+  busyText.value = files.length > 1 ? `下载中… (${files.length})` : '下载中…'
   const items: SPTransferItem[] = files.map((it) => ({
     ID: makeTaskId(), Name: it.Name, ItemID: it.ID, LocalPath: '',
   }))
@@ -196,20 +211,30 @@ async function download() {
 }
 
 async function askDelete() {
+  if (checkedItemList.value.length > 0) {
+    deleteTargets.value = checkedItemList.value
+    deleteStage.value = 1
+    return
+  }
   const it = selectedItem.value
-  if (!it) return notify('请先选择一个文件或文件夹')
+  if (!it) return notify('请先勾选文件或选中一行')
+  deleteTargets.value = [it]
   deleteStage.value = 1
 }
 
 async function confirmDelete() {
-  const it = selectedItem.value
-  if (!it) return
+  const targets = deleteTargets.value
+  if (targets.length === 0) return
   deleteStage.value = 0
-  busyText.value = '删除中…'
   try {
-    await api.spDeleteItem(props.tab.account, props.tab.driveID, it.ID)
+    for (const [i, it] of targets.entries()) {
+      busyText.value =
+        targets.length > 1 ? `删除中… (${i + 1}/${targets.length})` : '删除中…'
+      await api.spDeleteItem(props.tab.account, props.tab.driveID, it.ID)
+    }
+    deleteTargets.value = []
     await browser.loadSPItems(props.tab)
-    notify('已删除')
+    notify(targets.length > 1 ? `已删除 ${targets.length} 项` : '已删除')
   } catch (e) {
     props.tab.error = errText(e)
   } finally {
@@ -326,24 +351,42 @@ async function createFolder() {
     </div>
 
     <div class="msg-area">
-      <p v-if="tab.error" class="error-text">⚠ 加载失败: {{ tab.error }}</p>
+      <p v-if="tab.error" class="error-text">⚠ {{ tab.error }}</p>
       <p v-if="notice" class="success-text">{{ notice }}</p>
+    </div>
+
+    <div v-if="checkedCount" class="selection-bar">
+      <span>已选 {{ checkedCount }} 个文件 · {{ humanSize(checkedSize) }}</span>
+      <span class="selection-names" :title="checkedPreview.join('、')">{{ checkedPreview.join('、') }}</span>
+      <button class="btn btn-ghost btn-sm" @click="clearChecked">取消选择</button>
     </div>
 
     <div class="action-bar">
       <button class="btn" :disabled="tab.loading" @click="browser.refresh(tab)">刷新</button>
       <template v-if="!tab.readOnly">
-        <button class="btn" :disabled="!!busyText" @click="upload">上传文件</button>
+        <button class="btn" :disabled="!!busyText" @click="upload">上传</button>
       </template>
-      <button class="btn" :disabled="!!busyText" @click="download">
-        下载文件<span v-if="checkedCount"> ({{ checkedCount }})</span>
+      <button
+        class="btn"
+        :disabled="!!busyText || checkedCount === 0"
+        :title="checkedCount === 0 ? '请先勾选要下载的文件' : ''"
+        @click="download"
+      >
+        下载<span v-if="checkedCount"> ({{ checkedCount }})</span>
       </button>
       <template v-if="!tab.readOnly">
-        <button class="btn btn-danger" :disabled="!!busyText" @click="askDelete">删除</button>
-        <button class="btn" @click="folderDialog = true">新建文件夹</button>
-        <button class="btn" @click="shareDialog = true">分享只读</button>
+        <button
+          class="btn btn-danger"
+          :disabled="!!busyText || (checkedCount === 0 && !selectedItem)"
+          :title="checkedCount === 0 && !selectedItem ? '请先勾选文件或选中一行' : ''"
+          @click="askDelete"
+        >
+          删除<span v-if="checkedCount"> ({{ checkedCount }})</span>
+        </button>
+        <button class="btn" :disabled="!!busyText" @click="folderDialog = true">新建文件夹</button>
+        <button class="btn" :disabled="!!busyText" @click="shareDialog = true">只读分享</button>
       </template>
-      <button class="btn" @click="lanShareDialog = true">🌐 局域网分享</button>
+      <button class="btn" :disabled="!!busyText" @click="lanShareDialog = true">局域网分享</button>
       <div class="topbar-spacer"></div>
       <span v-if="busyText" class="busy-text">{{ busyText }}</span>
     </div>
@@ -366,18 +409,23 @@ async function createFolder() {
       </div>
     </Modal>
 
-    <Modal v-if="deleteStage === 1" title="确认删除" width="380px" @close="deleteStage = 0">
-      <p>确定删除「{{ selectedItem?.Name }}」吗？</p>
+    <Modal v-if="deleteStage === 1" title="删除确认" width="420px" @close="deleteStage = 0">
+      <p v-if="deleteTargets.length === 1">删除「{{ deleteTargets[0].Name }}」？</p>
+      <p v-else>删除已选 {{ deleteTargets.length }} 个文件（{{ humanSize(deleteSize) }}）？</p>
+      <div v-if="deleteTargets.length > 1" class="selection-preview">
+        <span v-for="n in deletePreview" :key="n">{{ n }}</span>
+        <span v-if="deleteTargets.length > deletePreview.length">等共 {{ deleteTargets.length }} 项</span>
+      </div>
       <div class="dialog-actions">
         <button class="btn" @click="deleteStage = 0">取消</button>
         <button class="btn btn-danger" @click="deleteStage = 2">继续</button>
       </div>
     </Modal>
     <Modal v-if="deleteStage === 2" title="再次确认" width="380px" @close="deleteStage = 0">
-      <p>此操作不可撤销，确定要删除「{{ selectedItem?.Name }}」吗？</p>
+      <p>删除后不可恢复，确认继续？</p>
       <div class="dialog-actions">
         <button class="btn" @click="deleteStage = 0">取消</button>
-        <button class="btn btn-danger" @click="confirmDelete">确定删除</button>
+        <button class="btn btn-danger" @click="confirmDelete">确认删除</button>
       </div>
     </Modal>
 

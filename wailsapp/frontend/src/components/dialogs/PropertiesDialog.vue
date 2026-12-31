@@ -22,7 +22,7 @@ async function copyAll() {
         <span class="prop-value mono" title="点击复制" @click="copyValue(v)">{{ v || '—' }}</span>
       </div>
     </div>
-    <p class="faint hint">点击属性值可复制，或用下方按钮复制全部。</p>
+    <p class="faint hint">点击值可复制。</p>
     <div class="dialog-actions">
       <button class="btn" @click="copyAll">复制全部</button>
       <button class="btn btn-primary" @click="emit('close')">关闭</button>

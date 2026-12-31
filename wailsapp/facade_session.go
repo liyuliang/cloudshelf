@@ -142,6 +142,15 @@ func (a *App) PickFile(title string) (string, error) {
 	return runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{Title: title})
 }
 
+// PickFileFiltered 弹出带扩展名过滤的打开文件对话框；用户取消时返回空串。
+func (a *App) PickFileFiltered(title, filterName, pattern string) (string, error) {
+	opts := runtime.OpenDialogOptions{Title: title}
+	if filterName != "" && pattern != "" {
+		opts.Filters = []runtime.FileFilter{{DisplayName: filterName, Pattern: pattern}}
+	}
+	return runtime.OpenFileDialog(a.ctx, opts)
+}
+
 // ReadFileB64 读取本地文件并返回 base64 内容。
 func (a *App) ReadFileB64(path string) (string, error) {
 	data, err := os.ReadFile(filepath.FromSlash(path))

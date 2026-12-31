@@ -178,8 +178,8 @@ export function NeedSharePassword(arg1) {
   return window['go']['main']['App']['NeedSharePassword'](arg1);
 }
 
-export function OpenLocalParquet(arg1) {
-  return window['go']['main']['App']['OpenLocalParquet'](arg1);
+export function OpenLocalFile(arg1) {
+  return window['go']['main']['App']['OpenLocalFile'](arg1);
 }
 
 export function OpenReleasePage(arg1) {
@@ -200,6 +200,10 @@ export function PickDirectory(arg1) {
 
 export function PickFile(arg1) {
   return window['go']['main']['App']['PickFile'](arg1);
+}
+
+export function PickFileFiltered(arg1, arg2, arg3) {
+  return window['go']['main']['App']['PickFileFiltered'](arg1, arg2, arg3);
 }
 
 export function PickMultipleFiles(arg1) {
@@ -250,6 +254,10 @@ export function ReadFileB64(arg1) {
   return window['go']['main']['App']['ReadFileB64'](arg1);
 }
 
+export function ReadLocalText(arg1) {
+  return window['go']['main']['App']['ReadLocalText'](arg1);
+}
+
 export function ReadParquet(arg1, arg2, arg3) {
   return window['go']['main']['App']['ReadParquet'](arg1, arg2, arg3);
 }
@@ -258,8 +266,8 @@ export function RemoveLANShare(arg1) {
   return window['go']['main']['App']['RemoveLANShare'](arg1);
 }
 
-export function RemoveLocalParquet(arg1) {
-  return window['go']['main']['App']['RemoveLocalParquet'](arg1);
+export function RemoveLocalFile(arg1) {
+  return window['go']['main']['App']['RemoveLocalFile'](arg1);
 }
 
 export function ResolvePathDir(arg1, arg2, arg3) {
@@ -340,4 +348,8 @@ export function VerifyMasterPassword(arg1) {
 
 export function WriteFileB64(arg1, arg2) {
   return window['go']['main']['App']['WriteFileB64'](arg1, arg2);
+}
+
+export function WriteLocalText(arg1, arg2) {
+  return window['go']['main']['App']['WriteLocalText'](arg1, arg2);
 }

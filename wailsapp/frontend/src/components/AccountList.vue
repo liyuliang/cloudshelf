@@ -135,7 +135,7 @@ function fire(name: string, acc: Account | null) {
       @click.stop
     >
       <template v-if="ctx.acc.Provider === 'local'">
-        <button class="menu-item" @click="fire('open-account', ctx.acc)">打开预览</button>
+        <button class="menu-item" @click="fire('open-account', ctx.acc)">打开</button>
         <button class="menu-item" @click="fire('remove-local', ctx.acc)">移除本地文件</button>
       </template>
       <template v-else>

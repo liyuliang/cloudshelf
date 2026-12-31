@@ -89,11 +89,11 @@ async function generate() {
       <input v-model="name" class="input" />
     </div>
     <div class="form-row">
-      <label>有效期（小时，0 = 不限）</label>
+      <label>有效期（小时，0 不限）</label>
       <input v-model="hours" class="input" type="number" min="0" />
     </div>
     <div class="form-row">
-      <label>分享口令（留空 = 免口令）</label>
+      <label>分享口令（留空免口令）</label>
       <input v-model="password" class="input" placeholder="自动生成，可修改或留空" />
     </div>
     <p class="faint" style="margin: 4px 0 8px">{{ expiryHint }}</p>
