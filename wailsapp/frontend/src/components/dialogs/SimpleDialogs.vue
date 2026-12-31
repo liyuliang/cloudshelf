@@ -68,7 +68,7 @@ async function run() {
         const b64 = await api.readFileB64(p)
         const n = await api.importAccounts(pw.value, b64)
         emit('changed')
-        notice.value = `成功导入 ${n} 个账号`
+        notice.value = n > 0 ? `成功导入 ${n} 个账号` : '未发现新账号（相同配置已存在，已跳过）'
         break
       }
     }

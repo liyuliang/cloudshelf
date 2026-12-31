@@ -208,6 +208,22 @@ func TestCompatExportImport(t *testing.T) {
 	if len(list2) != 2 || list2[0].SecretAccessKey != "SK" || list2[1].SiteURL != accounts[1].SiteURL {
 		t.Fatalf("导入后账号内容不一致: %+v", list2)
 	}
+
+	// 重复导入同一份文件应跳过已存在的账号，不产生重复项。
+	n, err = s2.ImportAccounts(testMaster, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Fatalf("重复导入条数 = %d，期望 0", n)
+	}
+	list2, err = s2.ListAccounts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list2) != 2 {
+		t.Fatalf("重复导入后账号数 = %d，期望 2", len(list2))
+	}
 }
 
 // TestCompatShareFile 断言 .cloudshelf（旧称 .s3share）外层 JSON、需口令/免口令两种打开方式。
@@ -325,5 +341,40 @@ func TestFacadeDTOConversion(t *testing.T) {
 	backCfg := proxyToDTO(c).toConfig()
 	if !reflect.DeepEqual(c, backCfg) {
 		t.Fatalf("ProxyDTO 往返丢字段:\n%+v\n%+v", c, backCfg)
+	}
+}
+
+// TestDeduplicateAccountsOnOpen 断言历史重复账号在解锁打开账号库时被自动清理，仅保留最早一条。
+func TestDeduplicateAccountsOnOpen(t *testing.T) {
+	tempHome(t)
+	s, err := store.Initialize(testMaster)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dup := model.Account{Name: "dup", Provider: "s3", Endpoint: "http://localhost:9000",
+		Region: "us-east-1", AccessKeyID: "AK", SecretAccessKey: "SK"}
+	other := model.Account{Name: "other", Provider: "sharepoint", TenantID: "T",
+		ClientID: "C", ClientSecret: "CS", SiteURL: "https://contoso.sharepoint.com"}
+	for _, a := range []*model.Account{&dup, {Name: dup.Name, Provider: dup.Provider, Endpoint: dup.Endpoint,
+		Region: dup.Region, AccessKeyID: dup.AccessKeyID, SecretAccessKey: "SK2"}, &other} {
+		if err := s.AddAccount(a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	s2, err := store.Open(testMaster)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s2.Close()
+	list, err := s2.ListAccounts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 || list[0].ID != dup.ID || list[0].SecretAccessKey != "SK" {
+		t.Fatalf("解锁后重复账号未正确清理: %+v", list)
 	}
 }

@@ -225,7 +225,10 @@ func Open(masterPassword string) (*Store, error) {
 		db.Close()
 		return nil, errors.New("incorrect master password")
 	}
-	return &Store{db: db, key: key}, nil
+	s := &Store{db: db, key: key}
+	// 清理历史重复导入遗留的同配置账号，失败不影响解锁。
+	_, _ = s.DeduplicateAccounts()
+	return s, nil
 }
 
 func (s *Store) Close() error {
@@ -560,6 +563,14 @@ func (s *Store) ImportAccounts(password string, data []byte) (int, error) {
 	if err := json.Unmarshal(plain, &dtos); err != nil {
 		return 0, errors.New("文件内容无效")
 	}
+	existing, err := s.ListAccounts()
+	if err != nil {
+		return 0, err
+	}
+	seen := make(map[string]bool, len(existing))
+	for _, a := range existing {
+		seen[accountIdentity(a)] = true
+	}
 	count := 0
 	for i := range dtos {
 		d := dtos[i]
@@ -583,12 +594,61 @@ func (s *Store) ImportAccounts(password string, data []byte) (int, error) {
 			OAuth2ServerURI: d.OAuth2ServerURI,
 			OAuth2Scope:     d.OAuth2Scope,
 		}
+		key := accountIdentity(*a)
+		if seen[key] {
+			continue
+		}
 		if err := s.AddAccount(a); err != nil {
 			return count, err
 		}
+		seen[key] = true
 		count++
 	}
 	return count, nil
+}
+
+// accountIdentity 返回账号配置身份键（不含密钥与内存态分享字段），用于导入去重。
+func accountIdentity(a model.Account) string {
+	return strings.Join([]string{
+		a.Provider, a.Name, a.Endpoint, a.Region, a.AccessKeyID,
+		a.Bucket, fmt.Sprint(a.UsePathStyle), a.TenantID, a.ClientID,
+		a.SiteURL, a.OAuth2ServerURI, a.OAuth2Scope, a.LocalPath,
+	}, "\x00")
+}
+
+// DeduplicateAccounts 删除同配置重复账号，每组保留最早创建的一条，返回删除数量。
+func (s *Store) DeduplicateAccounts() (int, error) {
+	accounts, err := s.ListAccounts()
+	if err != nil {
+		return 0, err
+	}
+	seen := make(map[string]bool, len(accounts))
+	var dupIDs []int64
+	for _, a := range accounts { // ListAccounts 按 id 升序，保留最小 id
+		key := accountIdentity(a)
+		if seen[key] {
+			dupIDs = append(dupIDs, a.ID)
+		} else {
+			seen[key] = true
+		}
+	}
+	if len(dupIDs) == 0 {
+		return 0, nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	for _, id := range dupIDs {
+		if _, err := tx.Exec(`DELETE FROM accounts WHERE id=?`, id); err != nil {
+			_ = tx.Rollback()
+			return 0, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return len(dupIDs), nil
 }
 
 func boolToInt(b bool) int {
